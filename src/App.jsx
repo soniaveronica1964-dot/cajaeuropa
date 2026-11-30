@@ -1172,7 +1172,7 @@ function Dashboard({ data, accentColor, isLightTheme, openGoal, setOpenGoal, set
   const accounts = data.accounts.filter(account => {
     const accountType = (data.accountTypes || []).find(type => String(type.id) === String(account.cuentas?.tipo_cuenta_id))
     const isBoxScoped = !accountType?.es_compartido && !accountType?.es_deposito && !accountType?.ahorro
-    return isBoxScoped && data.shift.abierto
+    return isBoxScoped
       ? account.caja_activa
       : account.cuentas?.activa !== false
   }).map(account => {
