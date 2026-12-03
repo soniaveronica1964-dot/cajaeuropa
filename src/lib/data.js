@@ -256,7 +256,7 @@ export async function loadCurrentShiftData(boxId = null, shiftId = null) {
   const sharedValueLinks = shift.abierto && savingsAccountIds.length
     ? await query(
       'cuentas_x_turno',
-      'id, cuenta_id, caja_id, valor, valor_actualizado_en, caja_id_actualizado_en, turnos!inner(id, caja_id, abierto)',
+      'id, cuenta_id, caja_id, valor, valor_actualizado_en, caja_id_actualizado_en, turnos!cuentas_x_turno_turno_id_fkey!inner(id, caja_id, abierto)',
       request => request.in('cuenta_id', savingsAccountIds).eq('turnos.abierto', true),
     )
     : linkedAccounts.map(link => ({ ...link, turnos: { caja_id: shift.caja_id } }))
@@ -645,7 +645,7 @@ export async function updateAccountValue(accountShiftId, value) {
   const amount = requireNonNegativeAmount(value)
   const { data: accountLink, error: accountLinkError } = await supabase
     .from('cuentas_x_turno')
-    .select('id, cuenta_id, caja_id, turnos!inner(abierto)')
+    .select('id, cuenta_id, caja_id, turnos!cuentas_x_turno_turno_id_fkey!inner(abierto)')
     .eq('id', accountShiftId)
     .single()
   if (accountLinkError) throw accountLinkError
@@ -706,7 +706,7 @@ export async function updateAccountValueOwner(accountShiftId, ownerBoxId) {
 
   const { data: activeLinks, error: linksError } = await supabase
     .from('cuentas_x_turno')
-    .select('id, turno_id, cuenta_id, caja_id, valor, turnos!inner(id, caja_id, abierto)')
+    .select('id, turno_id, cuenta_id, caja_id, valor, turnos!cuentas_x_turno_turno_id_fkey!inner(id, caja_id, abierto)')
     .eq('cuenta_id', currentLink.cuenta_id)
     .eq('turnos.abierto', true)
   if (linksError) throw linksError
