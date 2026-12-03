@@ -2037,7 +2037,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
       </div>
     </form>}
     <div className="task-list">
-      {currentTasks.map(task => <article className={`task-row ${task.completada ? 'task-completed' : ''} ${task.ignorada ? 'task-ignored' : ''} ${expandedTasks[task.id] ? 'task-expanded' : ''}`} key={task.id}>
+      {currentTasks.map(task => <article className={`task-row ${task.completada ? 'task-completed' : ''} ${task.ignorada ? 'task-ignored' : ''} ${expandedTasks[task.id] ? 'task-expanded' : ''} ${editingTaskId === task.id ? 'task-editing' : ''}`} key={task.id}>
         <div className="task-row-heading">
           <button type="button" className="task-collapse-toggle" aria-label={`${expandedTasks[task.id] ? 'Contraer' : 'Expandir'} tarea ${task.titulo}`} aria-expanded={Boolean(expandedTasks[task.id])} disabled={editingTaskId === task.id} onClick={() => setExpandedTasks(current => ({ ...current, [task.id]: !current[task.id] }))}><ChevronDown size={14} /><strong>{task.titulo}</strong></button>
           {canEdit && <div className="task-row-actions">
