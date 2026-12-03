@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-La aplicación funciona con datos demo sin configuración adicional. Para conectar Supabase, copiá `.env.example` como `.env.local`, completá `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`, y ejecutá el SQL de `referencia.sql` en tu proyecto Supabase.
+La aplicación funciona con datos demo sin configuración adicional. Para conectar Supabase, copiá `.env.example` como `.env.local`, completá `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`, y ejecutá el SQL de `referencia.sql` en tu proyecto Supabase. En Vercel también se admiten opcionalmente `CAJACELTA_VITE_PUBLIC_SUPABASE_URL` y `CAJACELTA_VITE_PUBLIC_SUPABASE_ANON_KEY`; si están definidas las variables estándar, estas tienen prioridad.
 
 Después de crear la estructura, ejecutá `seed.sql` desde `Supabase → SQL Editor`. Ese archivo carga solamente los datos mínimos de prueba: la caja Noruega, el turno Noche abierto, seis billeteras, cuatro titulares, sus cuentas operativas y los registros base de publicidad, bonos y logística. Es idempotente y se puede ejecutar nuevamente sin duplicar esos registros.
 
