@@ -165,7 +165,11 @@ import {
   updateShiftTaskDefinition,
   saveSalaryAccountAssignment,
 } from './lib/data'
-import { DATABASE_SAVE_EVENT } from './lib/supabase'
+import {
+  DATABASE_SAVE_EVENT,
+  getPendingDatabaseWrites,
+  waitForPendingDatabaseWrites,
+} from './lib/supabase'
 import SnapshotReport from './SnapshotReport'
 import Statistics from './Statistics'
 
@@ -251,6 +255,7 @@ function getShiftCashTotal(data) {
     if (accountType?.ahorro) return total
 
     if (accountType?.es_compartido || accountType?.es_deposito) {
+      if (account.cuentas?.activa === false) return total
       const sharedBalance = data.sharedAccountBalances?.[account.cuenta_id]
       const ownerBoxId = sharedBalance
         ? sharedBalance.ownerBoxId
@@ -460,6 +465,7 @@ function App() {
   const [cashDiscrepancyPreview, setCashDiscrepancyPreview] = useState(null)
   const [capturingSnapshot, setCapturingSnapshot] = useState(false)
   const [saveStatus, setSaveStatus] = useState('saved')
+  const [pendingDatabaseWrites, setPendingDatabaseWrites] = useState(getPendingDatabaseWrites)
   const [lastSavedAt, setLastSavedAt] = useState(readLastSavedAt)
   const [faviconRevision, setFaviconRevision] = useState(0)
   const [showBackToTop, setShowBackToTop] = useState(false)
@@ -525,7 +531,7 @@ function App() {
 
   useEffect(() => {
     const handleSaveStatus = (event) => {
-      const { status, savedAt } = event.detail || {}
+      const { status, savedAt, pendingWrites } = event.detail || {}
       if (editStatusTimer.current) {
         clearTimeout(editStatusTimer.current)
         editStatusTimer.current = null
@@ -535,6 +541,7 @@ function App() {
         editStatusFrame.current = null
       }
       setSaveStatus(status || 'saved')
+      setPendingDatabaseWrites(Number(pendingWrites) || 0)
       if (status !== 'saved' || !savedAt) return
       setLastSavedAt(savedAt)
       try {
@@ -593,9 +600,11 @@ function App() {
   const selectedBox = appData?.boxes?.find(boxItem => String(boxItem.id) === String(selectedBoxId))
   const activeBox = shift?.cajas?.nombre ?? selectedBox?.nombre ?? 'Sin caja'
   const accentColor = selectedBox?.colores?.hex || selectedBoxAccent
-  const cashTotal = (appData?.accounts || [])
-    .filter(account => !isSavingsAccount(account, appData?.accountTypes))
-    .reduce((sum, account) => sum + Number(account.valor || 0), 0)
+  const cashTotal = shift && !shift.abierto && shift.caja_final != null
+    ? Number(shift.caja_final)
+    : (appData?.accounts || [])
+      .filter(account => !isSavingsAccount(account, appData?.accountTypes))
+      .reduce((sum, account) => sum + Number(account.valor || 0), 0)
   const countedChipDifference = calculateChipDifference(appData?.chips || [])
   const savedCashDiscrepancy = calculateCashDiscrepancy({
     shiftId: shift?.id,
@@ -703,7 +712,33 @@ function App() {
       setToast('No hay un turno abierto para cerrar')
       return
     }
-    setCloseShiftDialogOpen(true)
+    if (pendingDatabaseWrites > 0 || saveStatus === 'saving' || getPendingDatabaseWrites() > 0) {
+      setToast('Esperá a que terminen los guardados antes de cerrar la caja')
+      return
+    }
+    setSyncingShift(true)
+    void (async () => {
+      try {
+        await waitForPendingDatabaseWrites()
+        const freshData = await loadCurrentShiftData(selectedBoxId, appData.shift.id)
+        await waitForPendingDatabaseWrites()
+        if (!freshData.shift?.abierto) throw new Error('El turno ya no está abierto')
+        setAppData(freshData)
+        setCloseShiftDialogOpen(true)
+      } catch (error) {
+        setToast(error.message || 'No se pudieron sincronizar los datos antes del cierre')
+      } finally {
+        setSyncingShift(false)
+      }
+    })()
+  }
+  const prepareShiftClose = async (boxId, shiftId) => {
+    await waitForPendingDatabaseWrites()
+    const freshData = await loadCurrentShiftData(boxId, shiftId)
+    await waitForPendingDatabaseWrites()
+    if (!freshData.shift?.abierto) throw new Error('El turno ya no está abierto')
+    setAppData(freshData)
+    return freshData
   }
   const finishCloseBox = (boxId) => {
     setCloseBoxDialogOpen(false)
@@ -921,7 +956,7 @@ function App() {
           ><RefreshCw size={16} /></button>
           <span className={`saved saved-${saveStatus}`} title={lastSavedLabel} aria-live="polite"><i /> {saveStatusLabel}</span>
           <button className="camera-button" title={capturingSnapshot ? 'Generando captura…' : 'Descargar captura del cierre'} aria-label="Descargar captura del cierre" onClick={downloadSnapshot} disabled={capturingSnapshot}><Camera size={16} /></button>
-          <button className="lock-button" title="Cerrar caja y abrir el siguiente turno" aria-label="Cerrar caja y abrir el siguiente turno" onClick={openCloseShiftDialog} disabled={selectedBoxId == null || !shift?.abierto || syncingShift}><LockKeyhole size={16} /></button>
+          <button className="lock-button" title="Cerrar caja y abrir el siguiente turno" aria-label="Cerrar caja y abrir el siguiente turno" onClick={openCloseShiftDialog} disabled={selectedBoxId == null || !shift?.abierto || syncingShift || pendingDatabaseWrites > 0 || saveStatus === 'saving'}><LockKeyhole size={16} /></button>
         </div>
       </header>
 
@@ -985,6 +1020,8 @@ function App() {
       {closeShiftDialogOpen && appData && <CloseAndStartShiftModal
         data={appData}
         boxId={selectedBoxId}
+        pendingDatabaseWrites={pendingDatabaseWrites}
+        onPrepareClose={prepareShiftClose}
         onClose={() => setCloseShiftDialogOpen(false)}
         onClosed={finishCloseShift}
         setToast={setToast}
@@ -1208,7 +1245,10 @@ function Dashboard({ data, accentColor, isLightTheme, openGoal, setOpenGoal, set
     }
   })
   const cashAccounts = accounts.filter(account => !account.accountType?.ahorro)
-  const total = cashAccounts.reduce((sum, account) => sum + account.amount, 0)
+  const calculatedCashTotal = cashAccounts.reduce((sum, account) => sum + account.amount, 0)
+  const total = !data.shift.abierto && data.shift.caja_final != null
+    ? Number(data.shift.caja_final)
+    : calculatedCashTotal
   const chips = data.chips.map(chip => ({
     ...chip,
     fichas_final: Object.prototype.hasOwnProperty.call(chipFinalDrafts, String(chip.id)) ? chipFinalDrafts[String(chip.id)] : chip.fichas_final,
@@ -5298,7 +5338,7 @@ function accountTypeFlagsAfterToggle(type, field, enabled) {
   return flags
 }
 
-function CloseAndStartShiftModal({ data, boxId, onClose, onClosed, setToast }) {
+function CloseAndStartShiftModal({ data, boxId, pendingDatabaseWrites, onPrepareClose, onClose, onClosed, setToast }) {
   const [closing, setClosing] = useState(false)
   const currentShift = data.shift
   const pendingTasks = (data.tasks || []).filter(task => !task.completada && !task.ignorada && !task.eliminada)
@@ -5336,10 +5376,13 @@ function CloseAndStartShiftModal({ data, boxId, onClose, onClosed, setToast }) {
 
     setClosing(true)
     try {
+      await waitForPendingDatabaseWrites()
+      const freshData = await onPrepareClose(targetBoxId, currentShift.id)
+      const finalAmount = getShiftCashTotal(freshData)
       await closeAndStartNextShift({
         shiftId: currentShift.id,
         dayId: nextShiftChoice.dayId,
-        finalAmount: closingAmount,
+        finalAmount,
         startedAt: new Date().toISOString(),
       })
       setToast(`Caja cerrada; turno ${nextShiftChoice.name} abierto`)
@@ -5378,7 +5421,7 @@ function CloseAndStartShiftModal({ data, boxId, onClose, onClosed, setToast }) {
       </div>
       <footer className="shift-close-actions">
         <button type="button" className="secondary-button" onClick={onClose} disabled={closing}>Cancelar</button>
-        <button type="submit" className="shift-close-confirm" disabled={closing || Boolean(scheduleError)}>{closing ? 'Cerrando...' : 'Cerrar caja'} <ArrowRight size={15} /></button>
+        <button type="submit" className="shift-close-confirm" disabled={closing || pendingDatabaseWrites > 0 || Boolean(scheduleError)}>{closing ? 'Cerrando...' : pendingDatabaseWrites > 0 ? 'Esperando guardados...' : 'Cerrar caja'} <ArrowRight size={15} /></button>
       </footer>
     </form>
   </div>
@@ -5504,6 +5547,7 @@ function LiveSettings({ data, selectedBoxId, setToast, onSaved, onCloseBox }) {
   const requestCloseTurn = async (turn) => {
     let pendingTasks
     try {
+      await waitForPendingDatabaseWrites()
       pendingTasks = await loadPendingShiftTasks(turn.id)
     } catch (error) {
       setToast(error.message || 'No se pudieron consultar las tareas pendientes')
@@ -5516,6 +5560,12 @@ function LiveSettings({ data, selectedBoxId, setToast, onSaved, onCloseBox }) {
     }
     const finalAmount = window.prompt('Caja final', String(turn.caja_inicial || 0))
     if (finalAmount === null) return
+    try {
+      await waitForPendingDatabaseWrites()
+    } catch (error) {
+      setToast(error.message || 'Hay guardados pendientes; no se pudo cerrar el turno')
+      return
+    }
     await persistUpdate(() => closeShift(turn.id, finalAmount), 'Turno cerrado')
   }
 

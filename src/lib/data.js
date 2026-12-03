@@ -162,7 +162,7 @@ export async function loadCurrentShiftData(boxId = null, shiftId = null) {
   }
 
   const [accountLinks, advertising, bonuses, tips, expenses, expenseTypes, logistics, goals, chips, holders, wallets, platforms, subplatforms, bonusConditions, bonusTypes, accountTypes, walletTypes, shiftTypes, shiftDays, colors, appConfig, activeTurns, taCharges, foundMoney, shiftNotes, movements] = await Promise.all([
-    query('cuentas_x_turno', 'id, cuenta_id, caja_id, valor, cobros, retiros', request => request.eq('turno_id', shift.id)),
+    query('cuentas_x_turno', 'id, cuenta_id, caja_id, valor, valor_actualizado_en, caja_id_actualizado_en, cobros, retiros', request => request.eq('turno_id', shift.id)),
     query('lineas_publicidad', 'id, publicidad_id, total_llegados, nuevos, repetidos, sin_respuesta, total_derivados, lineas_publicidad_x_caja(caja_id, num_derivado), publicidad!inner(turno_id)', request => request.eq('publicidad.turno_id', shift.id).order('id', { ascending: true })),
     query('lineas_bonos', 'id, bono_id, valor, recuperado, es_publicidad, notas, fecha_hora_creacion, bonos!inner(turno_id)', request => request.eq('bonos.turno_id', shift.id).order('fecha_hora_creacion', { ascending: false })),
     query('propinas', 'id, monto, notas, usuario_texto, fecha_hora_creacion', request => request.eq('turno_id', shift.id).order('fecha_hora_creacion', { ascending: false })),
@@ -190,6 +190,17 @@ export async function loadCurrentShiftData(boxId = null, shiftId = null) {
     query('movimientos', 'id, caja_desde_id, caja_hasta_id, turno_id, turno_destino_id, fecha_hora_creacion, monto, es_ahorro, cuenta_x_turno_id, tarea_x_turno_id, notas', request => request.or(`turno_id.eq.${shift.id},turno_destino_id.eq.${shift.id}`).order('fecha_hora_creacion', { ascending: false })),
   ])
 
+  const closeSnapshots = shift.abierto
+    ? []
+    : await query(
+      'cuentas_x_turno_cierre',
+      'turno_id, cuenta_x_turno_id, cuenta_id, valor, caja_id, caja_propietaria_id, es_compartido, es_deposito, ahorro',
+      request => request.eq('turno_id', shift.id),
+    )
+  const closeSnapshotByLinkId = new Map(
+    closeSnapshots.map(snapshot => [String(snapshot.cuenta_x_turno_id), snapshot]),
+  )
+
   const activeTurnAccountLinks = activeTurns.length
     ? await query('cuentas_x_turno', 'id, turno_id', request => request.in('turno_id', activeTurns.map(turn => turn.id)).order('id', { ascending: true }))
     : []
@@ -206,6 +217,12 @@ export async function loadCurrentShiftData(boxId = null, shiftId = null) {
   const accountById = new Map(accounts.map(account => [account.id, account]))
   const linkedAccounts = accountLinks.map(link => ({
     ...link,
+    ...(closeSnapshotByLinkId.has(String(link.id))
+      ? {
+        valor: closeSnapshotByLinkId.get(String(link.id)).valor,
+        caja_id: closeSnapshotByLinkId.get(String(link.id)).caja_id,
+      }
+      : {}),
     caja_activa: accountBoxActiveById.get(String(link.cuenta_id)) ?? false,
     cuentas: accountById.get(link.cuenta_id) || null,
   }))
@@ -215,16 +232,60 @@ export async function loadCurrentShiftData(boxId = null, shiftId = null) {
       && (type.es_compartido || type.es_deposito || type.ahorro)
     )))
     .map(account => account.id)
-  const sharedValueLinks = shift.abierto && sharedAccountIds.length
+  const crossBoxAccountIds = accounts
+    .filter(account => accountTypes.some(type => (
+      String(type.id) === String(account.tipo_cuenta_id)
+      && (type.es_compartido || type.es_deposito)
+    )))
+    .map(account => account.id)
+  const savingsAccountIds = accounts
+    .filter(account => accountTypes.some(type => (
+      String(type.id) === String(account.tipo_cuenta_id) && type.ahorro
+    )))
+    .map(account => account.id)
+  const canonicalSharedValues = crossBoxAccountIds.length
+    ? await query(
+      'saldos_cuentas_compartidas',
+      'cuenta_id, valor, caja_id, actualizado_en',
+      request => request.in('cuenta_id', crossBoxAccountIds),
+    )
+    : []
+  const canonicalSharedValueByAccountId = new Map(
+    canonicalSharedValues.map(row => [String(row.cuenta_id), row]),
+  )
+  const sharedValueLinks = shift.abierto && savingsAccountIds.length
     ? await query(
       'cuentas_x_turno',
       'id, cuenta_id, caja_id, valor, valor_actualizado_en, caja_id_actualizado_en, turnos!inner(id, caja_id, abierto)',
-      request => request.in('cuenta_id', sharedAccountIds).eq('turnos.abierto', true),
+      request => request.in('cuenta_id', savingsAccountIds).eq('turnos.abierto', true),
     )
-    : accountLinks
+    : linkedAccounts.map(link => ({ ...link, turnos: { caja_id: shift.caja_id } }))
   const sharedAccountBalances = {}
   const accountTypeById = new Map(accountTypes.map(type => [String(type.id), type]))
   for (const accountId of sharedAccountIds) {
+    const balanceAccountType = accountTypeById.get(String(accountById.get(accountId)?.tipo_cuenta_id))
+    if (balanceAccountType?.es_compartido || balanceAccountType?.es_deposito) {
+      const snapshot = closeSnapshots.find(row => String(row.cuenta_id) === String(accountId))
+      const canonical = canonicalSharedValueByAccountId.get(String(accountId))
+      const savedBalance = !shift.abierto && snapshot
+        ? {
+          value: Number(snapshot.valor || 0),
+          ownerBoxId: snapshot.caja_propietaria_id,
+          valueLinkId: snapshot.cuenta_x_turno_id,
+        }
+        : shift.abierto && canonical
+          ? {
+            value: Number(canonical.valor || 0),
+            ownerBoxId: canonical.caja_id,
+            valueLinkId: null,
+          }
+          : null
+      if (savedBalance) {
+        sharedAccountBalances[accountId] = savedBalance
+        continue
+      }
+    }
+
     const candidates = sharedValueLinks
       .filter(link => String(link.cuenta_id) === String(accountId))
       .sort((left, right) => Number(left.id) - Number(right.id))
@@ -267,7 +328,6 @@ export async function loadCurrentShiftData(boxId = null, shiftId = null) {
         sharedBalance?.ownerBoxId != null && String(link.caja_id) === String(sharedBalance.ownerBoxId)
       )) || accountLinksForShift.find(link => String(link.id) === String(sharedBalance?.valueLinkId))
         || accountLinksForShift.find(link => link.caja_id == null)
-        || accountLinksForShift.find(link => Number(link.valor) !== 0)
         || accountLinksForShift[0]
     if (selectedLink) sharedAccountLinkIds.add(String(selectedLink.id))
   }
@@ -582,12 +642,14 @@ export function updateShiftRounding(shiftId, value) {
 
 export async function updateAccountValue(accountShiftId, value) {
   requireSupabase()
+  const amount = requireNonNegativeAmount(value)
   const { data: accountLink, error: accountLinkError } = await supabase
     .from('cuentas_x_turno')
-    .select('id, cuenta_id, caja_id')
+    .select('id, cuenta_id, caja_id, turnos!inner(abierto)')
     .eq('id', accountShiftId)
     .single()
   if (accountLinkError) throw accountLinkError
+  if (!accountLink.turnos?.abierto) throw new Error('No se puede modificar el saldo de un turno cerrado')
 
   const { data: account, error: accountError } = await supabase
     .from('cuentas')
@@ -602,13 +664,18 @@ export async function updateAccountValue(accountShiftId, value) {
     .eq('id', account.tipo_cuenta_id)
     .single()
   if (accountTypeError) throw accountTypeError
-  if (!(accountType.es_compartido || accountType.es_deposito || accountType.ahorro)) {
-    return updateRow('cuentas_x_turno', accountShiftId, { valor: Number(value) || 0 })
+  if (accountType.es_compartido || accountType.es_deposito) {
+    const { error } = await supabase.rpc('set_shared_account_balance', {
+      p_cuenta_x_turno_id: accountShiftId,
+      p_valor: amount,
+    })
+    if (error) throw error
+    return { ...accountLink, valor: amount }
   }
 
   return updateRow('cuentas_x_turno', accountShiftId, {
-    valor: Number(value) || 0,
-    valor_actualizado_en: new Date().toISOString(),
+    valor: amount,
+    ...(accountType.ahorro ? { valor_actualizado_en: new Date().toISOString() } : {}),
   })
 }
 
@@ -663,26 +730,14 @@ export async function updateAccountValueOwner(accountShiftId, ownerBoxId) {
     await ensureBoxMembership('billeteras_x_caja', 'billetera_id', accountDetails.billetera_id, ownerBoxId)
   }
 
-  const linksByShift = new Map()
-  for (const link of activeLinks || []) {
-    const shiftLinks = linksByShift.get(String(link.turnos?.id)) || []
-    shiftLinks.push(link)
-    linksByShift.set(String(link.turnos?.id), shiftLinks)
-  }
-  const assignedAt = new Date().toISOString()
-  for (const shiftLinks of linksByShift.values()) {
-    const targetLink = shiftLinks.find(link => (
-      ownerBoxId != null && String(link.caja_id) === String(ownerBoxId)
-    )) || shiftLinks.find(link => (
-      String(link.id) === String(accountShiftId)
-    )) || shiftLinks.find(link => (
-      String(link.caja_id) === String(shiftLinks[0].turnos?.caja_id)
-    )) || shiftLinks[0]
-    const { error } = await supabase
-      .from('cuentas_x_turno')
-      .update({ caja_id: ownerBoxId, caja_id_actualizado_en: assignedAt })
-      .eq('id', targetLink.id)
-    if (error) throw error
+  const { error: ownerError } = await supabase.rpc('set_shared_account_owner', {
+    p_cuenta_x_turno_id: accountShiftId,
+    p_caja_id: ownerBoxId,
+  })
+  if (ownerError) throw ownerError
+
+  if (!activeLinks?.length) {
+    throw new Error('No se encontró ningún vínculo activo para la cuenta compartida')
   }
 }
 
@@ -2537,58 +2592,42 @@ export async function closeAndStartNextShift({ shiftId, dayId, finalAmount, star
 
   const accountIdsByLinkId = new Map(previousAccounts.map((account) => [String(account.id), String(account.cuenta_id)]))
 
-  const { data: closedShift, error: closeError } = await supabase.from('turnos').update({
-    abierto: false,
-    fecha_hora_fin: startedAt,
-    caja_final: closingAmount,
-  }).eq('id', shiftId).eq('abierto', true).select('id').maybeSingle()
+  const { data: closeResult, error: closeError } = await supabase.rpc('close_and_start_next_shift', {
+    p_turno_id: shiftId,
+    p_dia_turno_id: dayId,
+    p_expected_amount: closingAmount,
+    p_started_at: startedAt,
+  })
   if (closeError) throw closeError
-  if (!closedShift) throw new Error('El turno ya no está abierto')
+  const newShiftId = Number(closeResult?.new_shift_id)
+  const rollbackToken = closeResult?.rollback_token
+  if (!Number.isFinite(newShiftId) || !rollbackToken) {
+    throw new Error('Supabase no devolvió los datos necesarios para completar el cierre')
+  }
 
-  let newShift = null
   try {
-    const { data, error } = await supabase.from('turnos').insert({
-      dia_turno_id: dayId,
-      abierto: true,
-      fecha_hora_inicio: startedAt,
-      caja_inicial: closingAmount,
-      redondeo: 0,
-    }).select().single()
-    if (error) throw error
-    newShift = data
+    const { data: newShift, error: newShiftError } = await supabase
+      .from('turnos')
+      .select('*')
+      .eq('id', newShiftId)
+      .single()
+    if (newShiftError) throw newShiftError
+
     await ensureShiftAccounts(newShift.id, newShift.caja_id)
     await ensureShiftSalaryAccounts(newShift.id)
     await ensureShiftTasks(newShift.id, newShift.caja_id)
     await ensureAdvertisingLines(newShift.id)
     await ensureShiftChips(newShift.id, newShift.caja_id)
+    const { error: syncSharedError } = await supabase.rpc('sync_shared_account_values_for_shift', {
+      p_turno_id: newShift.id,
+    })
+    if (syncSharedError) throw syncSharedError
 
     const { data: nextAccounts, error: nextAccountsError } = await supabase
       .from('cuentas_x_turno')
       .select('id, cuenta_id, caja_id')
       .eq('turno_id', newShift.id)
     if (nextAccountsError) throw nextAccountsError
-
-    const previousAccountById = new Map(previousAccounts.map((account) => [String(account.cuenta_id), account]))
-    const accountsToInherit = (nextAccounts || []).map((account) => {
-      const previous = previousAccountById.get(String(account.cuenta_id))
-      return {
-        id: account.id,
-        caja_id: previous ? previous.caja_id : account.caja_id,
-        valor: Number(previous?.valor || 0),
-        cobros: Boolean(previous?.cobros),
-        retiros: Boolean(previous?.retiros),
-        valor_actualizado_en: previous?.valor_actualizado_en ?? null,
-        caja_id_actualizado_en: previous?.caja_id_actualizado_en ?? null,
-      }
-    })
-    if (accountsToInherit.length) {
-      const accountUpdates = await Promise.all(accountsToInherit.map((account) => {
-        const { id, ...values } = account
-        return supabase.from('cuentas_x_turno').update(values).eq('id', id)
-      }))
-      const failedAccountUpdate = accountUpdates.find((result) => result.error)
-      if (failedAccountUpdate) throw failedAccountUpdate.error
-    }
 
     const previousChipByPlatform = new Map(previousChips.map((chip) => [String(chip.plataforma_id), chip]))
     const { data: nextChips, error: nextChipsError } = await supabase
@@ -2644,22 +2683,18 @@ export async function closeAndStartNextShift({ shiftId, dayId, finalAmount, star
       }
     }
 
+    const { error: finalizeError } = await supabase.rpc('finalize_shift_close', {
+      p_token: rollbackToken,
+    })
+    if (finalizeError) throw finalizeError
+
     return newShift
   } catch (error) {
-    if (newShift) {
-      const { error: deleteNewShiftError } = await supabase.from('turnos').delete().eq('id', newShift.id)
-      if (deleteNewShiftError) {
-        throw new Error(`${error.message}. No se pudo revertir el turno nuevo: ${deleteNewShiftError.message}`)
-      }
-    }
-
-    const { error: reopenError } = await supabase.from('turnos').update({
-      abierto: true,
-      fecha_hora_fin: null,
-      caja_final: null,
-    }).eq('id', shiftId)
-    if (reopenError) {
-      throw new Error(`${error.message}. No se pudo reabrir el turno anterior: ${reopenError.message}`)
+    const { error: rollbackError } = await supabase.rpc('rollback_shift_close', {
+      p_token: rollbackToken,
+    })
+    if (rollbackError) {
+      throw new Error(`${error.message}. No se pudo revertir el cierre: ${rollbackError.message}`)
     }
     throw error
   }
@@ -2667,11 +2702,12 @@ export async function closeAndStartNextShift({ shiftId, dayId, finalAmount, star
 
 export async function closeShift(id, finalAmount) {
   requireSupabase()
-  const { data, error } = await supabase.from('turnos').update({
-    abierto: false,
-    fecha_hora_fin: new Date().toISOString(),
-    caja_final: Math.max(0, Number(finalAmount) || 0),
-  }).eq('id', id).select().single()
+  const amount = requireNonNegativeAmount(finalAmount)
+  const { data, error } = await supabase.rpc('close_shift_with_snapshot', {
+    p_turno_id: id,
+    p_final_amount: amount,
+    p_ended_at: new Date().toISOString(),
+  })
   if (error) throw error
   return data
 }

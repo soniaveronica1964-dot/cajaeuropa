@@ -9,7 +9,9 @@ let failedWrite = false
 let settleTimer = null
 
 function publishSaveStatus(detail) {
-  globalThis.dispatchEvent(new CustomEvent(DATABASE_SAVE_EVENT, { detail }))
+  globalThis.dispatchEvent(new CustomEvent(DATABASE_SAVE_EVENT, {
+    detail: { ...detail, pendingWrites },
+  }))
 }
 
 async function trackedFetch(input, init) {
@@ -59,6 +61,35 @@ async function trackedFetch(input, init) {
 export const supabase = supabaseUrl && supabaseAnonKey
   ? createClient(supabaseUrl, supabaseAnonKey, { global: { fetch: trackedFetch } })
   : null
+
+export function getPendingDatabaseWrites() {
+  return pendingWrites
+}
+
+export function waitForPendingDatabaseWrites() {
+  return new Promise((resolve, reject) => {
+    const finish = event => {
+      if (event.detail?.pendingWrites > 0) return
+      globalThis.removeEventListener(DATABASE_SAVE_EVENT, finish)
+      if (event.detail?.status === 'error') {
+        reject(new Error('Hay un guardado fallido. Sincronizá los datos antes de continuar.'))
+        return
+      }
+      resolve()
+    }
+
+    if (pendingWrites === 0 && settleTimer === null) {
+      if (failedWrite) reject(new Error('Hay un guardado fallido. Sincronizá los datos antes de continuar.'))
+      else resolve()
+      return
+    }
+
+    globalThis.addEventListener(DATABASE_SAVE_EVENT, finish)
+    if (pendingWrites === 0 && settleTimer === null) {
+      finish({ detail: { pendingWrites, status: failedWrite ? 'error' : 'saved' } })
+    }
+  })
+}
 
 export async function loadOpenShift() {
   if (!supabase) return null
