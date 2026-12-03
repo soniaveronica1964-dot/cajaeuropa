@@ -1398,6 +1398,128 @@ function SalaryAssignmentEditor({ account, boxes, shiftTypes, shiftDays, onSave 
   </div>
 }
 
+function getSalarySettingsGroups(holders, accounts, boxes, shiftTypes, shiftDays) {
+  const collator = new Intl.Collator('es', { numeric: true, sensitivity: 'base' })
+  const accountByHolderId = new Map(
+    accounts.map(account => [String(account.titular_sueldo_id), account]),
+  )
+  const holderRows = holders.map(holder => ({
+    holder,
+    account: accountByHolderId.get(String(holder.id)) || null,
+  }))
+  const boxOrder = [...boxes].sort((a, b) => collator.compare(a.nombre || '', b.nombre || ''))
+  const compareHolders = (a, b) => collator.compare(a.holder.nombre || '', b.holder.nombre || '')
+  const fixedGroups = boxOrder.map(box => {
+    const boxTypes = shiftTypes.filter(type => String(type.caja_id) === String(box.id))
+    const startMinutes = type => shiftDays
+      .filter(day => String(day.tipo_turno_id) === String(type.id))
+      .reduce((earliest, day) => {
+        const [hours, minutes] = String(day.hora_inicio || '').split(':').map(Number)
+        const start = Number.isFinite(hours) && Number.isFinite(minutes)
+          ? hours * 60 + minutes
+          : Number.POSITIVE_INFINITY
+        return Math.min(earliest, start)
+      }, Number.POSITIVE_INFINITY)
+    const orderedTypes = [...boxTypes].sort((a, b) => (
+      startMinutes(a) - startMinutes(b)
+      || collator.compare(a.nombre || '', b.nombre || '')
+    ))
+    const typeOrder = new Map(orderedTypes.map((type, index) => [String(type.id), index]))
+    const rows = holderRows
+      .filter(({ account }) => (
+        account?.modo_asignacion === 'fijo'
+        && String(account.caja_id) === String(box.id)
+      ))
+      .sort((a, b) => (
+        (typeOrder.get(String(a.account.tipo_turno_id)) ?? Number.MAX_SAFE_INTEGER)
+          - (typeOrder.get(String(b.account.tipo_turno_id)) ?? Number.MAX_SAFE_INTEGER)
+        || compareHolders(a, b)
+      ))
+      .map(row => ({
+        ...row,
+        summary: boxTypes.find(type => String(type.id) === String(row.account.tipo_turno_id))?.nombre || 'Turno fijo',
+      }))
+    return { key: `box-${box.id}`, title: box.nombre, rows }
+  }).filter(group => group.rows.length)
+
+  const franchiseRows = holderRows
+    .filter(({ account }) => account?.modo_asignacion === 'franquero')
+    .sort(compareHolders)
+    .map(row => ({ ...row, summary: 'Asignación semanal' }))
+  const unassignedRows = holderRows
+    .filter(({ account }) => !account || !['fijo', 'franquero'].includes(account.modo_asignacion))
+    .sort(compareHolders)
+    .map(row => ({ ...row, summary: 'Sin asignación' }))
+
+  if (franchiseRows.length) {
+    fixedGroups.push({
+      key: 'franqueros',
+      title: 'Franqueros',
+      description: `${franchiseRows.length} ${franchiseRows.length === 1 ? 'cuenta' : 'cuentas'} · turnos por día`,
+      rows: franchiseRows,
+    })
+  }
+  if (unassignedRows.length) {
+    fixedGroups.push({ key: 'sin-asignar', title: 'Sin asignar', rows: unassignedRows })
+  }
+  return fixedGroups
+}
+
+function SalarySettingsAccountRow({
+  holder,
+  account,
+  summary,
+  boxes,
+  shiftTypes,
+  shiftDays,
+  onToggleActive,
+  onRename,
+  onSaveField,
+  onSaveAssignment,
+}) {
+  const [expanded, setExpanded] = useState(false)
+
+  return <article className="salary-settings-row">
+    <div className="salary-settings-row-heading">
+      <label className="toggle-cell" title="Mostrar cuenta sueldo en el panel">
+        <input type="checkbox" checked={Boolean(account?.activa)} disabled={!account} onChange={event => onToggleActive(account, event.target.checked)} />
+        <span />
+      </label>
+      <input
+        className="salary-holder-name"
+        defaultValue={holder.nombre}
+        aria-label={`Titular sueldo ${holder.nombre}`}
+        onBlur={event => onRename(holder, event)}
+      />
+      <span className="salary-settings-assignment">{summary}</span>
+      <button
+        type="button"
+        className="salary-settings-edit-toggle"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(value => !value)}
+      >
+        {expanded ? 'Cerrar' : 'Editar'} <ChevronDown size={13} aria-hidden="true" />
+      </button>
+    </div>
+    {expanded && <div className="salary-settings-expanded">
+      {account && <SalaryAssignmentEditor
+        key={`${account.id}-${account.modo_asignacion || 'sin_asignar'}`}
+        account={account}
+        boxes={boxes}
+        shiftTypes={shiftTypes}
+        shiftDays={shiftDays}
+        onSave={values => onSaveAssignment(account, values)}
+      />}
+      <div className="salary-settings-fields">
+        <label><span>Alias</span><input defaultValue={account?.alias || ''} onBlur={event => onSaveField(event, account, 'alias', 'alias', 'Alias')} /></label>
+        <label><span>CUIL</span><input defaultValue={account?.cuil || ''} onBlur={event => onSaveField(event, account, 'cuil', 'cuil', 'CUIL')} /></label>
+        <label><span>Contraseña / patrón</span><input defaultValue={account?.patron || ''} onBlur={event => onSaveField(event, account, 'patron', 'password', 'Contraseña')} /></label>
+        <label><span>Notas</span><input defaultValue={account?.notas || ''} onBlur={event => onSaveField(event, account, 'notas', 'notes', 'Notas')} /></label>
+      </div>
+    </div>}
+  </article>
+}
+
 function SalaryAccountsPanel({ rows, onSaved, setToast }) {
   const [pin, setPin] = useState('')
   const [unlocked, setUnlocked] = useState(false)
@@ -5364,6 +5486,17 @@ function LiveSettings({ data, selectedBoxId, setToast, onSaved, onCloseBox }) {
     input.value = saved ? value : previousValue
   }
 
+  const renameSalaryHolder = async (holder, event) => {
+    const input = event.currentTarget
+    const name = input.value.trim()
+    if (!name || name === holder.nombre) {
+      input.value = holder.nombre
+      return
+    }
+    const saved = await persistUpdate(() => updateSalaryHolder(holder.id, { name }), 'Titular sueldo actualizado')
+    input.value = saved ? name : holder.nombre
+  }
+
   const saveSalaryAssignment = (account, values) => persistUpdate(
     () => saveSalaryAccountAssignment(account.id, values),
     'Asignación de sueldo actualizada',
@@ -6090,52 +6223,36 @@ function LiveSettings({ data, selectedBoxId, setToast, onSaved, onCloseBox }) {
             <button type="submit" className="config-add"><Plus size={15} /> Agregar titular</button>
           </form>
           <div className="salary-settings-list">
-            {(localData.salaryHolders || []).map((holder) => {
-              const account = (localData.salaryAccounts || []).find(item => String(item.titular_sueldo_id) === String(holder.id))
-              return <article className="salary-settings-row" key={holder.id}>
-                <div className="salary-settings-row-heading">
-                  <label className="toggle-cell" title="Mostrar cuenta sueldo en el panel">
-                    <input type="checkbox" checked={Boolean(account?.activa)} disabled={!account} onChange={(event) => {
-                      const active = event.target.checked
-                      persistUpdate(
-                        () => updateSalaryAccount(account.id, { active }),
-                        active ? 'Cuenta sueldo activada' : 'Cuenta sueldo desactivada',
-                      )
-                    }} />
-                    <span />
-                  </label>
-                  <input
-                    className="salary-holder-name"
-                    defaultValue={holder.nombre}
-                    aria-label={`Titular sueldo ${holder.nombre}`}
-                    onBlur={async (event) => {
-                      const input = event.currentTarget
-                      const name = input.value.trim()
-                      if (!name || name === holder.nombre) {
-                        input.value = holder.nombre
-                        return
-                      }
-                      const saved = await persistUpdate(() => updateSalaryHolder(holder.id, { name }), 'Titular sueldo actualizado')
-                      input.value = saved ? name : holder.nombre
-                    }}
-                  />
-                </div>
-                {account && <SalaryAssignmentEditor
-                  key={`${account.id}-${account.modo_asignacion || 'sin_asignar'}`}
+            {getSalarySettingsGroups(
+              localData.salaryHolders || [],
+              localData.salaryAccounts || [],
+              localData.boxes || [],
+              localData.shiftTypes || [],
+              localData.shiftDays || [],
+            ).map(group => <section className="salary-settings-group" key={group.key}>
+              <header className="salary-settings-group-heading">
+                <h4>{group.title}</h4>
+                <span>{group.description || `${group.rows.length} ${group.rows.length === 1 ? 'cuenta' : 'cuentas'}`}</span>
+              </header>
+              <div className="salary-settings-group-rows">
+                {group.rows.map(({ holder, account, summary }) => <SalarySettingsAccountRow
+                  key={holder.id}
+                  holder={holder}
                   account={account}
+                  summary={summary}
                   boxes={localData.boxes || []}
                   shiftTypes={localData.shiftTypes || []}
                   shiftDays={localData.shiftDays || []}
-                  onSave={values => saveSalaryAssignment(account, values)}
-                />}
-                <div className="salary-settings-fields">
-                  <label><span>Alias</span><input defaultValue={account?.alias || ''} onBlur={(event) => saveSalaryAccountField(event, account, 'alias', 'alias', 'Alias')} /></label>
-                  <label><span>CUIL</span><input defaultValue={account?.cuil || ''} onBlur={(event) => saveSalaryAccountField(event, account, 'cuil', 'cuil', 'CUIL')} /></label>
-                  <label><span>Contraseña / patrón</span><input defaultValue={account?.patron || ''} onBlur={(event) => saveSalaryAccountField(event, account, 'patron', 'password', 'Contraseña')} /></label>
-                  <label><span>Notas</span><input defaultValue={account?.notas || ''} onBlur={(event) => saveSalaryAccountField(event, account, 'notas', 'notes', 'Notas')} /></label>
-                </div>
-              </article>
-            })}
+                  onToggleActive={(target, active) => persistUpdate(
+                    () => updateSalaryAccount(target.id, { active }),
+                    active ? 'Cuenta sueldo activada' : 'Cuenta sueldo desactivada',
+                  )}
+                  onRename={renameSalaryHolder}
+                  onSaveField={saveSalaryAccountField}
+                  onSaveAssignment={saveSalaryAssignment}
+                />)}
+              </div>
+            </section>)}
             {!localData.salaryHolders?.length && <p className="salary-settings-empty">Todavía no hay titulares de sueldo.</p>}
           </div>
         </section>
