@@ -291,6 +291,7 @@ CREATE TABLE tareas_x_turno (
     cuenta_ahorro_id BIGINT,
     cuenta_sueldo_id BIGINT,
     titular_sueldo_nombre TEXT,
+    cuenta_sueldo_asignacion_manual BOOLEAN NOT NULL DEFAULT FALSE,
 
     UNIQUE (turno_id, tarea_id),
     UNIQUE (turno_id, origen_tarea_x_turno_id),

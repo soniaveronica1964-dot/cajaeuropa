@@ -69,7 +69,8 @@ ALTER TABLE public.tareas
 ALTER TABLE public.tareas_x_turno
   ADD COLUMN IF NOT EXISTS es_sueldo BOOLEAN NOT NULL DEFAULT FALSE,
   ADD COLUMN IF NOT EXISTS cuenta_sueldo_id BIGINT,
-  ADD COLUMN IF NOT EXISTS titular_sueldo_nombre TEXT;
+  ADD COLUMN IF NOT EXISTS titular_sueldo_nombre TEXT,
+  ADD COLUMN IF NOT EXISTS cuenta_sueldo_asignacion_manual BOOLEAN NOT NULL DEFAULT FALSE;
 
 DO $$
 BEGIN
@@ -455,7 +456,8 @@ AFTER INSERT OR UPDATE OF
   monto_a_transferir,
   es_sueldo,
   es_ahorro,
-  cuenta_sueldo_id
+  cuenta_sueldo_id,
+  cuenta_sueldo_asignacion_manual
 ON public.tareas_x_turno
 FOR EACH ROW
 EXECUTE FUNCTION public.sync_salary_task_accrual();

@@ -990,12 +990,8 @@ input[type="time"] { color-scheme: dark; }
   flex-wrap: wrap;
 }
 
-.salary-quincena-reset {
-  min-height: 28px;
-  margin-left: auto;
-  padding: 4px 8px;
-  font-size: 9px;
-}
+.salary-quincena-reset-wrap { margin-top: 8px; padding: 8px 9px 9px; border-top: 1px solid var(--line); }
+.salary-quincena-reset { width: 100%; min-height: 34px; justify-content: center; padding: 6px 10px; font-size: 10px; }
 
 .salary-account-summary {
   flex: 1 1 100%;
