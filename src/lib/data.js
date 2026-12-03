@@ -15,6 +15,10 @@ function requireNonNegativeAmount(value) {
   return amount
 }
 
+function roundAmountToCents(amount) {
+  return Math.round((amount + Number.EPSILON) * 100) / 100
+}
+
 function requireFiniteAmount(value) {
   const amount = Number(value)
   if (!Number.isFinite(amount)) throw new Error('Ingresá un monto válido')
@@ -72,13 +76,17 @@ export async function loadShiftHistory(boxId = null) {
 export async function loadCurrentShiftData(boxId = null, shiftId = null) {
   requireSupabase()
   const boxes = await query('cajas', 'id, nombre, color_id, imagen_mini, colores(nombre, hex)', request => request.order('id', { ascending: true }))
-  const [users, panels, userCategories, salaryHolders, salaryAccounts] = await Promise.all([
+  const [users, panels, userCategories, salaryHolders, salaryAccounts, salaryFranchiseDays] = await Promise.all([
     query('usuarios', 'id, fecha_creacion, bloqueado, nombres_usuario(id, nombre), telefonos_usuario(id, numero), titulares_usuario(id, nombre), paneles_x_usuario(id, caja_id, panel_id, paneles(id, nombre, caja_id), cajas(id, nombre, colores(hex))), categorias_x_usuario(categoria_id, categorias_usuario(id, nombre, color_id, emote_tipo, colores(nombre, hex))), subplataformas_x_usuario(subplataforma_id, subplataformas(id, nombre, plataforma_id, plataformas(id, nombre, caja_id)))', request => request.order('fecha_creacion', { ascending: false })),
     query('paneles', 'id, nombre, caja_id', request => request.order('id', { ascending: true })),
     query('categorias_usuario', 'id, nombre, color_id, emote_tipo, colores(nombre, hex)', request => request.order('id', { ascending: true })),
     query('titulares_sueldo', 'id, nombre, orden_num, is_off', request => request.eq('is_off', false).order('orden_num', { ascending: true }).order('id', { ascending: true })),
-    query('cuentas_sueldo', 'id, titular_sueldo_id, alias, cuil, patron, notas, activa', request => request.order('id', { ascending: true })),
+    query('cuentas_sueldo', 'id, titular_sueldo_id, alias, cuil, patron, notas, activa, modo_asignacion, caja_id, tipo_turno_id', request => request.order('id', { ascending: true })),
+    query('cuentas_sueldo_franquero', 'id, cuenta_sueldo_id, dia_semana, es_franco, dia_turno_id', request => request.order('dia_semana', { ascending: true })),
   ])
+  for (const account of salaryAccounts) {
+    account.dias_franquero = salaryFranchiseDays.filter(day => String(day.cuenta_sueldo_id) === String(account.id))
+  }
   let shiftRequest = supabase
     .from('turnos')
     .select('id, abierto, fecha_hora_inicio, fecha_hora_fin, caja_inicial, caja_final, redondeo, caja_id, cajas(id, nombre), dias_turno(id, nombre, dia_semana, hora_inicio, hora_fin, cruza_medianoche, tipo_turno_id, tipos_turno(id, nombre, caja_id))')
@@ -126,7 +134,7 @@ export async function loadCurrentShiftData(boxId = null, shiftId = null) {
   if (shift.abierto && previousShifts.length) {
     await ensurePreviousPendingShiftTasks(shift.id, previousShifts[0].id)
   }
-  const tasks = await query('tareas_x_turno', 'id, tarea_id, origen_tarea_x_turno_id, titulo, alias, titular, monto_a_transferir, es_ahorro, cuenta_ahorro_id, completada, ignorada, eliminada, monto, notas', request => request
+  const tasks = await query('tareas_x_turno', 'id, tarea_id, origen_tarea_x_turno_id, titulo, alias, titular, monto_a_transferir, es_ahorro, cuenta_ahorro_id, es_sueldo, cuenta_sueldo_id, titular_sueldo_nombre, completada, ignorada, eliminada, monto, notas, tareas(titulo)', request => request
     .eq('turno_id', shift.id)
     .eq('eliminada', false)
     .order('id', { ascending: true }))
@@ -139,15 +147,18 @@ export async function loadCurrentShiftData(boxId = null, shiftId = null) {
   )
   const sharedSalaryValues = await query(
     'valores_sueldo_compartidos',
-    'cuenta_sueldo_id, valor',
+    'cuenta_sueldo_id, valor, extraido_quincena',
   )
   const sharedSalaryValueByAccountId = new Map(
-    sharedSalaryValues.map(row => [String(row.cuenta_sueldo_id), Number(row.valor || 0)]),
+    sharedSalaryValues.map(row => [String(row.cuenta_sueldo_id), {
+      value: Number(row.valor || 0),
+      extracted: Number(row.extraido_quincena || 0),
+    }]),
   )
   for (const row of salaryAccountValues) {
-    row.valor = sharedSalaryValueByAccountId.has(String(row.cuenta_sueldo_id))
-      ? sharedSalaryValueByAccountId.get(String(row.cuenta_sueldo_id))
-      : Number(row.valor || 0)
+    const sharedBalance = sharedSalaryValueByAccountId.get(String(row.cuenta_sueldo_id))
+    row.valor = sharedBalance?.value ?? Number(row.valor || 0)
+    row.extraido_quincena = sharedBalance?.extracted ?? 0
   }
 
   const [accountLinks, advertising, bonuses, tips, expenses, expenseTypes, logistics, goals, chips, holders, wallets, platforms, subplatforms, bonusConditions, bonusTypes, accountTypes, walletTypes, shiftTypes, shiftDays, colors, appConfig, activeTurns, taCharges, foundMoney, shiftNotes, movements] = await Promise.all([
@@ -1444,9 +1455,48 @@ export async function updateSalaryAccount(id, changes) {
   return updatedAccount
 }
 
+export async function saveSalaryAccountAssignment(id, {
+  mode,
+  boxId = null,
+  shiftTypeId = null,
+  weekdays = [],
+}) {
+  requireSupabase()
+  const { error } = await supabase.rpc('save_salary_account_assignment', {
+    p_cuenta_sueldo_id: id,
+    p_modo_asignacion: mode,
+    p_caja_id: boxId,
+    p_tipo_turno_id: shiftTypeId,
+    p_dias_franquero: weekdays.map(day => ({
+      dia_semana: Number(day.weekday),
+      dia_turno_id: day.dayShiftId ? Number(day.dayShiftId) : null,
+    })),
+  })
+  if (error) throw error
+}
+
+export async function extractSalary(valueLinkId, value) {
+  requireSupabase()
+  const amount = roundAmountToCents(requireNonNegativeAmount(value))
+  if (amount <= 0) throw new Error('El monto a extraer debe ser mayor que cero')
+  const { data, error } = await supabase.rpc('extract_salary', {
+    p_cuenta_sueldo_id: valueLinkId,
+    p_monto: amount,
+  })
+  if (error) throw error
+  return Array.isArray(data) ? data[0] : data
+}
+
+export async function resetSalaryQuincena() {
+  requireSupabase()
+  const { data, error } = await supabase.rpc('reset_salary_quincena')
+  if (error) throw error
+  return Number(data || 0)
+}
+
 export async function updateSalaryAccountValue(valueLinkId, value) {
   requireSupabase()
-  const amount = requireNonNegativeAmount(value)
+  const amount = roundAmountToCents(requireNonNegativeAmount(value))
   const { data: valueLink, error } = await supabase
     .from('cuentas_sueldo_x_turno')
     .select('id, cuenta_sueldo_id, turnos!inner(abierto)')
@@ -1455,63 +1505,122 @@ export async function updateSalaryAccountValue(valueLinkId, value) {
   if (error) throw error
   if (!valueLink.turnos?.abierto) throw new Error('No se puede modificar una cuenta de un turno cerrado')
 
-  const updatedAt = new Date().toISOString()
   const { data: sharedValue, error: sharedValueError } = await supabase
     .from('valores_sueldo_compartidos')
     .upsert({
       cuenta_sueldo_id: valueLink.cuenta_sueldo_id,
       valor: amount,
-      actualizado_en: updatedAt,
+      actualizado_en: new Date().toISOString(),
     }, { onConflict: 'cuenta_sueldo_id' })
     .select()
     .single()
   if (sharedValueError) throw sharedValueError
 
-  const { data: openLinks, error: openLinksError } = await supabase
-    .from('cuentas_sueldo_x_turno')
-    .select('id, turnos!inner(abierto)')
-    .eq('cuenta_sueldo_id', valueLink.cuenta_sueldo_id)
-    .eq('turnos.abierto', true)
-  if (openLinksError) throw openLinksError
-
-  const updates = await Promise.all((openLinks || []).map(link =>
-    supabase
-      .from('cuentas_sueldo_x_turno')
-      .update({ valor: amount })
-      .eq('id', link.id)
-  ))
-  const failedUpdate = updates.find(result => result.error)
-  if (failedUpdate) throw failedUpdate.error
-
   return sharedValue
 }
 
+async function resolveSalaryAccountForShift(shiftId) {
+  const { data: shift, error: shiftError } = await supabase.from('turnos')
+    .select('id, caja_id, dia_turno_id, dias_turno(dia_semana, tipo_turno_id)')
+    .eq('id', shiftId)
+    .single()
+  if (shiftError) throw shiftError
+  const day = shift.dias_turno
+  if (!day) return null
+
+  const [accounts, franchiseRows] = await Promise.all([
+    query('cuentas_sueldo', 'id, titular_sueldo_id, modo_asignacion, caja_id, tipo_turno_id, titulares_sueldo!inner(nombre, is_off)', request => request
+      .eq('activa', true)
+      .eq('titulares_sueldo.is_off', false)),
+    query('cuentas_sueldo_franquero', 'cuenta_sueldo_id, dia_turno_id', request => request.eq('dia_turno_id', shift.dia_turno_id)),
+  ])
+  const accountById = new Map(accounts.map(account => [String(account.id), account]))
+  const franchiseAccount = franchiseRows
+    .map(row => accountById.get(String(row.cuenta_sueldo_id)))
+    .find(account => account?.modo_asignacion === 'franquero')
+  if (franchiseAccount) {
+    return {
+      id: franchiseAccount.id,
+      holderName: franchiseAccount.titulares_sueldo?.nombre || 'Titular',
+    }
+  }
+
+  const fixedAccount = accounts.find(account => (
+    account.modo_asignacion === 'fijo'
+      && String(account.caja_id) === String(shift.caja_id)
+      && String(account.tipo_turno_id) === String(day.tipo_turno_id)
+  ))
+  return fixedAccount
+    ? { id: fixedAccount.id, holderName: fixedAccount.titulares_sueldo?.nombre || 'Titular' }
+    : null
+}
+
 async function ensureShiftTasks(shiftId, boxId) {
-  const tasks = await query('tareas', 'id, titulo, alias, titular, monto_a_transferir, es_ahorro, cuenta_ahorro_id', request => request
+  const tasks = await query('tareas', 'id, titulo, alias, titular, monto_a_transferir, es_ahorro, cuenta_ahorro_id, es_sueldo', request => request
     .eq('caja_id', boxId)
     .eq('activa', true)
     .order('id', { ascending: true }))
   if (!tasks.length) return
 
+  const salaryAssignment = tasks.some(task => task.es_sueldo)
+    ? await resolveSalaryAccountForShift(shiftId)
+    : null
+
   const { error } = await supabase.from('tareas_x_turno').upsert(
     tasks.map(task => ({
       turno_id: shiftId,
       tarea_id: task.id,
-      titulo: task.titulo,
+      titulo: task.es_sueldo
+        ? `${task.titulo} - (${salaryAssignment?.holderName || 'Sin titular asignado'})`
+        : task.titulo,
       alias: task.alias,
       titular: task.titular,
       monto_a_transferir: task.monto_a_transferir,
       es_ahorro: task.es_ahorro,
       cuenta_ahorro_id: task.cuenta_ahorro_id,
+      es_sueldo: task.es_sueldo,
+      cuenta_sueldo_id: task.es_sueldo ? salaryAssignment?.id ?? null : null,
+      titular_sueldo_nombre: task.es_sueldo ? salaryAssignment?.holderName ?? null : null,
     })),
     { onConflict: 'turno_id,tarea_id', ignoreDuplicates: true },
   )
   if (error) throw error
+
+  const salaryTaskIds = tasks.filter(task => task.es_sueldo).map(task => task.id)
+  if (salaryTaskIds.length) {
+    const { data: taskLines, error: taskLinesError } = await supabase.from('tareas_x_turno')
+      .select('id, tarea_id, completada, titulo, cuenta_sueldo_id, titular_sueldo_nombre')
+      .eq('turno_id', shiftId)
+      .in('tarea_id', salaryTaskIds)
+      .eq('eliminada', false)
+      .eq('completada', false)
+    if (taskLinesError) throw taskLinesError
+    const titleById = new Map(tasks.map(task => [String(task.id), task.titulo]))
+    const updates = await Promise.all((taskLines || []).map(line => {
+      const baseTitle = titleById.get(String(line.tarea_id))
+      if (!baseTitle) return Promise.resolve({ error: null })
+      const nextTitle = `${baseTitle} - (${salaryAssignment?.holderName || 'Sin titular asignado'})`
+      const nextAccountId = salaryAssignment?.id ?? null
+      const nextHolderName = salaryAssignment?.holderName ?? null
+      if (
+        line.titulo === nextTitle
+        && String(line.cuenta_sueldo_id) === String(nextAccountId)
+        && line.titular_sueldo_nombre === nextHolderName
+      ) return Promise.resolve({ error: null })
+      return supabase.from('tareas_x_turno').update({
+        titulo: nextTitle,
+        cuenta_sueldo_id: nextAccountId,
+        titular_sueldo_nombre: nextHolderName,
+      }).eq('id', line.id)
+    }))
+    const failedUpdate = updates.find(result => result.error)
+    if (failedUpdate) throw failedUpdate.error
+  }
 }
 
 async function ensurePreviousPendingShiftTasks(shiftId, previousShiftId) {
   const [previousTasks, existingCopies] = await Promise.all([
-    query('tareas_x_turno', 'id, titulo, alias, titular, monto_a_transferir, es_ahorro, cuenta_ahorro_id, monto, notas', request => request
+    query('tareas_x_turno', 'id, titulo, alias, titular, monto_a_transferir, es_ahorro, cuenta_ahorro_id, es_sueldo, cuenta_sueldo_id, titular_sueldo_nombre, monto, notas', request => request
       .eq('turno_id', previousShiftId)
       .eq('completada', false)
       .eq('ignorada', false)
@@ -1535,6 +1644,9 @@ async function ensurePreviousPendingShiftTasks(shiftId, previousShiftId) {
       monto_a_transferir: task.monto_a_transferir,
       es_ahorro: task.es_ahorro,
       cuenta_ahorro_id: task.cuenta_ahorro_id,
+      es_sueldo: task.es_sueldo,
+      cuenta_sueldo_id: task.cuenta_sueldo_id,
+      titular_sueldo_nombre: task.titular_sueldo_nombre,
       completada: false,
       ignorada: false,
       eliminada: false,
@@ -1577,13 +1689,15 @@ async function requireSavingsAccountForShift(shiftId, accountId) {
   return account.id
 }
 
-export async function createShiftTask(shiftId, { title, alias, holder, transferAmount, isSavings = false, savingsAccountId = null }) {
+export async function createShiftTask(shiftId, { title, alias, holder, transferAmount, isSavings = false, isSalary = false, savingsAccountId = null }) {
   requireSupabase()
   const trimmedTitle = normalizeEntityName(title)
   if (!trimmedTitle) throw new Error('El título de la tarea no puede estar vacío')
   const taskAlias = normalizeEntityName(alias) || null
   const taskIsSavings = Boolean(isSavings)
-  const taskHolder = taskIsSavings ? null : normalizeEntityName(holder) || null
+  const taskIsSalary = Boolean(isSalary)
+  if (taskIsSavings && taskIsSalary) throw new Error('Una tarea no puede ser de ahorro y sueldo a la vez')
+  const taskHolder = taskIsSavings || taskIsSalary ? null : normalizeEntityName(holder) || null
   const transferValue = transferAmount == null || transferAmount === ''
     ? null
     : requireNonNegativeAmount(transferAmount)
@@ -1598,6 +1712,7 @@ export async function createShiftTask(shiftId, { title, alias, holder, transferA
   const taskSavingsAccountId = taskIsSavings
     ? await requireSavingsAccountForShift(shiftId, savingsAccountId)
     : null
+  const salaryAssignment = taskIsSalary ? await resolveSalaryAccountForShift(shiftId) : null
   const { data: task, error: taskError } = await supabase.from('tareas')
     .insert({
       caja_id: shift.caja_id,
@@ -1607,6 +1722,7 @@ export async function createShiftTask(shiftId, { title, alias, holder, transferA
       monto_a_transferir: transferValue,
       es_ahorro: taskIsSavings,
       cuenta_ahorro_id: taskSavingsAccountId,
+      es_sueldo: taskIsSalary,
       activa: true,
     })
     .select('id, titulo, alias, titular, monto_a_transferir, es_ahorro, cuenta_ahorro_id')
@@ -1617,14 +1733,19 @@ export async function createShiftTask(shiftId, { title, alias, holder, transferA
     .insert({
       turno_id: shiftId,
       tarea_id: task.id,
-      titulo: task.titulo,
+      titulo: taskIsSalary
+        ? `${task.titulo} - (${salaryAssignment?.holderName || 'Sin titular asignado'})`
+        : task.titulo,
       alias: task.alias,
       titular: task.titular,
       monto_a_transferir: task.monto_a_transferir,
       es_ahorro: task.es_ahorro,
       cuenta_ahorro_id: task.cuenta_ahorro_id,
+      es_sueldo: taskIsSalary,
+      cuenta_sueldo_id: salaryAssignment?.id ?? null,
+      titular_sueldo_nombre: salaryAssignment?.holderName ?? null,
     })
-    .select('id, tarea_id, titulo, alias, titular, monto_a_transferir, es_ahorro, cuenta_ahorro_id, completada, ignorada, eliminada, monto, notas')
+    .select('id, tarea_id, titulo, alias, titular, monto_a_transferir, es_ahorro, cuenta_ahorro_id, es_sueldo, cuenta_sueldo_id, titular_sueldo_nombre, completada, ignorada, eliminada, monto, notas')
     .single()
   if (lineError) {
     const { error: rollbackError } = await supabase.from('tareas').delete().eq('id', task.id)
@@ -1636,13 +1757,15 @@ export async function createShiftTask(shiftId, { title, alias, holder, transferA
   return line
 }
 
-export async function updateShiftTaskDefinition(id, { title, alias, holder, transferAmount, isSavings = false, savingsAccountId = null }) {
+export async function updateShiftTaskDefinition(id, { title, alias, holder, transferAmount, isSavings = false, isSalary = false, savingsAccountId = null }) {
   requireSupabase()
   const trimmedTitle = normalizeEntityName(title)
   if (!trimmedTitle) throw new Error('El título de la tarea no puede estar vacío')
   const taskAlias = normalizeEntityName(alias) || null
   const taskIsSavings = Boolean(isSavings)
-  const taskHolder = taskIsSavings ? null : normalizeEntityName(holder) || null
+  const taskIsSalary = Boolean(isSalary)
+  if (taskIsSavings && taskIsSalary) throw new Error('Una tarea no puede ser de ahorro y sueldo a la vez')
+  const taskHolder = taskIsSavings || taskIsSalary ? null : normalizeEntityName(holder) || null
   const transferValue = transferAmount == null || transferAmount === ''
     ? null
     : requireNonNegativeAmount(transferAmount)
@@ -1656,7 +1779,7 @@ export async function updateShiftTaskDefinition(id, { title, alias, holder, tran
   if (line.eliminada) throw new Error('La tarea ya fue eliminada de este turno')
 
   const { data: previousTask, error: taskLoadError } = await supabase.from('tareas')
-    .select('id, titulo, alias, titular, monto_a_transferir, es_ahorro, cuenta_ahorro_id, activa')
+    .select('id, titulo, alias, titular, monto_a_transferir, es_ahorro, cuenta_ahorro_id, es_sueldo, activa')
     .eq('id', line.tarea_id)
     .single()
   if (taskLoadError) throw taskLoadError
@@ -1665,6 +1788,7 @@ export async function updateShiftTaskDefinition(id, { title, alias, holder, tran
   const taskSavingsAccountId = taskIsSavings
     ? await requireSavingsAccountForShift(line.turno_id, savingsAccountId)
     : null
+  const salaryAssignment = taskIsSalary ? await resolveSalaryAccountForShift(line.turno_id) : null
   const taskValues = {
     titulo: trimmedTitle,
     alias: taskAlias,
@@ -1672,6 +1796,7 @@ export async function updateShiftTaskDefinition(id, { title, alias, holder, tran
     monto_a_transferir: transferValue,
     es_ahorro: taskIsSavings,
     cuenta_ahorro_id: taskSavingsAccountId,
+    es_sueldo: taskIsSalary,
   }
   const { data: updatedTask, error: taskUpdateError } = await supabase.from('tareas')
     .update(taskValues)
@@ -1683,12 +1808,17 @@ export async function updateShiftTaskDefinition(id, { title, alias, holder, tran
 
   const { data: updatedLine, error: lineUpdateError } = await supabase.from('tareas_x_turno')
     .update({
-      titulo: trimmedTitle,
+      titulo: taskIsSalary
+        ? `${trimmedTitle} - (${salaryAssignment?.holderName || 'Sin titular asignado'})`
+        : trimmedTitle,
       alias: taskAlias,
       titular: taskHolder,
       monto_a_transferir: transferValue,
       es_ahorro: taskIsSavings,
       cuenta_ahorro_id: taskSavingsAccountId,
+      es_sueldo: taskIsSalary,
+      cuenta_sueldo_id: salaryAssignment?.id ?? null,
+      titular_sueldo_nombre: salaryAssignment?.holderName ?? null,
     })
     .eq('id', id)
     .eq('eliminada', false)
@@ -1702,6 +1832,7 @@ export async function updateShiftTaskDefinition(id, { title, alias, holder, tran
       monto_a_transferir: previousTask.monto_a_transferir,
       es_ahorro: previousTask.es_ahorro,
       cuenta_ahorro_id: previousTask.cuenta_ahorro_id,
+      es_sueldo: previousTask.es_sueldo,
     }).eq('id', line.tarea_id)
     if (rollbackError) {
       throw new Error(`${lineUpdateError?.message || 'No se pudo actualizar la tarea del turno'}. No se pudo revertir la tarea: ${rollbackError.message}`)

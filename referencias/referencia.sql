@@ -256,10 +256,13 @@ CREATE TABLE tareas (
     activa BOOLEAN NOT NULL DEFAULT TRUE,
     fecha_hora_creacion TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     es_ahorro BOOLEAN NOT NULL DEFAULT FALSE,
+    es_sueldo BOOLEAN NOT NULL DEFAULT FALSE,
     cuenta_ahorro_id BIGINT,
 
     CONSTRAINT chk_tareas_ahorro_cuenta
-        CHECK (NOT es_ahorro OR cuenta_ahorro_id IS NOT NULL)
+        CHECK (NOT es_ahorro OR cuenta_ahorro_id IS NOT NULL),
+    CONSTRAINT chk_tareas_tipo_no_ahorro_y_sueldo
+        CHECK (NOT (es_ahorro AND es_sueldo))
 );
 
 CREATE UNIQUE INDEX idx_tareas_titulo_activo_por_caja
@@ -284,7 +287,10 @@ CREATE TABLE tareas_x_turno (
     monto NUMERIC(14,2),
     notas TEXT,
     es_ahorro BOOLEAN NOT NULL DEFAULT FALSE,
+    es_sueldo BOOLEAN NOT NULL DEFAULT FALSE,
     cuenta_ahorro_id BIGINT,
+    cuenta_sueldo_id BIGINT,
+    titular_sueldo_nombre TEXT,
 
     UNIQUE (turno_id, tarea_id),
     UNIQUE (turno_id, origen_tarea_x_turno_id),
@@ -294,6 +300,8 @@ CREATE TABLE tareas_x_turno (
     ),
     CONSTRAINT chk_tareas_x_turno_ahorro_cuenta
         CHECK (NOT es_ahorro OR cuenta_ahorro_id IS NOT NULL),
+    CONSTRAINT chk_tareas_x_turno_tipo_no_ahorro_y_sueldo
+        CHECK (NOT (es_ahorro AND es_sueldo)),
     CHECK (NOT (completada AND ignorada))
 );
 
@@ -341,7 +349,50 @@ CREATE TABLE cuentas_sueldo (
     cuil TEXT NOT NULL DEFAULT '',
     patron TEXT NOT NULL DEFAULT '',
     notas TEXT NOT NULL DEFAULT '',
-    activa BOOLEAN NOT NULL DEFAULT FALSE
+    activa BOOLEAN NOT NULL DEFAULT FALSE,
+    modo_asignacion TEXT NOT NULL DEFAULT 'sin_asignar'
+        CHECK (modo_asignacion IN ('sin_asignar', 'fijo', 'franquero')),
+    caja_id BIGINT REFERENCES cajas(id) ON DELETE RESTRICT,
+    tipo_turno_id BIGINT REFERENCES tipos_turno(id) ON DELETE RESTRICT,
+
+    CONSTRAINT chk_cuentas_sueldo_asignacion CHECK (
+        (modo_asignacion = 'sin_asignar' AND caja_id IS NULL AND tipo_turno_id IS NULL)
+        OR (modo_asignacion = 'fijo' AND caja_id IS NOT NULL AND tipo_turno_id IS NOT NULL)
+        OR (modo_asignacion = 'franquero' AND caja_id IS NULL AND tipo_turno_id IS NULL)
+    )
+);
+
+CREATE UNIQUE INDEX idx_cuentas_sueldo_turno_fijo
+    ON cuentas_sueldo(tipo_turno_id)
+    WHERE modo_asignacion = 'fijo';
+
+CREATE TABLE cuentas_sueldo_franquero (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    cuenta_sueldo_id BIGINT NOT NULL REFERENCES cuentas_sueldo(id)
+        ON DELETE CASCADE,
+    dia_semana SMALLINT NOT NULL CHECK (dia_semana BETWEEN 1 AND 7),
+    es_franco BOOLEAN NOT NULL DEFAULT TRUE,
+    dia_turno_id BIGINT REFERENCES dias_turno(id) ON DELETE RESTRICT,
+
+    CONSTRAINT chk_cuentas_sueldo_franquero_dia CHECK (
+        (es_franco AND dia_turno_id IS NULL)
+        OR (NOT es_franco AND dia_turno_id IS NOT NULL)
+    ),
+    UNIQUE (cuenta_sueldo_id, dia_semana)
+);
+
+CREATE UNIQUE INDEX idx_cuentas_sueldo_franquero_dia_turno
+    ON cuentas_sueldo_franquero(dia_turno_id)
+    WHERE dia_turno_id IS NOT NULL;
+
+CREATE TABLE valores_sueldo_compartidos (
+    cuenta_sueldo_id BIGINT PRIMARY KEY REFERENCES cuentas_sueldo(id)
+        ON DELETE CASCADE,
+    valor NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (valor >= 0),
+    extraido_quincena NUMERIC(14,2) NOT NULL DEFAULT 0
+        CHECK (extraido_quincena >= 0),
+    actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    quincena_reiniciada_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE cuentas_sueldo_x_turno (
@@ -367,6 +418,21 @@ ALTER TABLE tareas_x_turno
     FOREIGN KEY (cuenta_ahorro_id)
     REFERENCES cuentas(id)
     ON DELETE RESTRICT;
+
+ALTER TABLE tareas_x_turno
+    ADD CONSTRAINT fk_tareas_x_turno_cuenta_sueldo
+    FOREIGN KEY (cuenta_sueldo_id)
+    REFERENCES cuentas_sueldo(id)
+    ON DELETE RESTRICT;
+
+CREATE TABLE acreditaciones_sueldo_tarea (
+    tarea_x_turno_id BIGINT PRIMARY KEY REFERENCES tareas_x_turno(id)
+        ON DELETE CASCADE,
+    cuenta_sueldo_id BIGINT NOT NULL REFERENCES cuentas_sueldo(id)
+        ON DELETE RESTRICT,
+    monto NUMERIC(14,2) NOT NULL CHECK (monto > 0),
+    actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
 CREATE TABLE cuentas_x_caja (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

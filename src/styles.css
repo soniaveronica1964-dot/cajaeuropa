@@ -990,6 +990,13 @@ input[type="time"] { color-scheme: dark; }
   flex-wrap: wrap;
 }
 
+.salary-quincena-reset {
+  min-height: 28px;
+  margin-left: auto;
+  padding: 4px 8px;
+  font-size: 9px;
+}
+
 .salary-account-summary {
   flex: 1 1 100%;
   min-width: 0;
@@ -1070,6 +1077,13 @@ input[type="time"] { color-scheme: dark; }
 .task-add-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .task-add-details label { display: grid; grid-column: 1 / -1; gap: 4px; color: var(--muted); font-size: 8px; }
 .task-add-details label input { width: 100%; }
+.task-salary-assignment-hint {
+  grid-column: 1 / -1;
+  align-self: center;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.4;
+}
 .task-add-form input:focus,
 .task-add-form select:focus { border-color: var(--accent); }
 .task-add-actions { display: flex; justify-content: flex-end; gap: 6px; }
@@ -1229,13 +1243,30 @@ input[type="time"] { color-scheme: dark; }
 .salary-account-alias { color: #fff; font-weight: 600; }
 .app-shell[data-theme='light'] .salary-account-alias { color: var(--text); }
 
+.salary-account-balance-summary {
+  display: grid;
+  gap: 3px;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 9px;
+}
+.salary-account-balance-summary span {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.salary-account-balance-summary b { color: var(--text); font-weight: 600; }
+
 .salary-account-value {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin-top: 4px;
   color: var(--muted);
 }
 
 .salary-account-input {
+  flex: 1;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1261,6 +1292,61 @@ input[type="time"] { color-scheme: dark; }
   font: inherit;
   text-align: right;
 }
+
+.salary-withdraw-button {
+  display: grid;
+  flex: 0 0 32px;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--panel-2);
+  color: var(--accent);
+  cursor: pointer;
+}
+.salary-withdraw-button:disabled { opacity: .45; cursor: not-allowed; }
+.salary-withdraw-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(8, 14, 15, .72);
+}
+.salary-withdraw-modal {
+  position: relative;
+  display: grid;
+  gap: 18px;
+  width: min(390px, 100%);
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, .45);
+}
+.salary-withdraw-modal header {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  padding-right: 28px;
+}
+.salary-withdraw-modal h2 { margin: 0 0 5px; font-size: 17px; }
+.salary-withdraw-modal p { margin: 0; color: var(--muted); font-size: 10px; }
+.salary-withdraw-modal label { display: grid; gap: 6px; color: var(--muted); font-size: 10px; }
+.salary-withdraw-modal input {
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  outline: 0;
+  background: var(--field-bg);
+  color: var(--text);
+  font: 14px 'DM Mono', monospace;
+}
+.salary-withdraw-modal input:focus { border-color: var(--accent); }
+.salary-withdraw-modal footer { display: flex; justify-content: flex-end; gap: 8px; }
 
 .salary-panel-empty {
   margin: 0;
@@ -4229,6 +4315,44 @@ html:has(.app-shell[data-theme='light']) {
   font-size: 9px;
 }
 .salary-settings-fields input { width: 100%; }
+.salary-assignment-editor {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 10px 38px;
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--field-bg);
+}
+.salary-assignment-editor label { display: grid; gap: 4px; min-width: 0; }
+.salary-assignment-editor label > span { color: var(--muted); font-size: 9px; }
+.salary-assignment-editor select {
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 10px;
+}
+.salary-assignment-fixed {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.salary-franchise-days {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.salary-assignment-save { justify-self: end; min-height: 29px; padding: 5px 9px; font-size: 9px; }
+@media (max-width: 560px) {
+  .salary-assignment-editor { margin-left: 0; }
+  .salary-assignment-fixed,
+  .salary-franchise-days { grid-template-columns: minmax(0, 1fr); }
+}
 .state-filter-panel select,
 .state-form-fields input:not([type="file"]),
 .state-form-fields select,

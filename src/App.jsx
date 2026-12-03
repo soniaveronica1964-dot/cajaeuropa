@@ -68,12 +68,14 @@ import {
   createWalletType,
   createInitialSetup,
   resetShiftHistory,
+  resetSalaryQuincena,
   createPlatform,
   createPanel,
   createUserCategory,
   createSubplatform,
   createShiftType,
   createTip,
+  extractSalary,
   createSalaryHolder,
   createShiftTask,
   deleteExpenseLine,
@@ -161,6 +163,7 @@ import {
   updateSalaryAccountValue,
   updateShiftTask,
   updateShiftTaskDefinition,
+  saveSalaryAccountAssignment,
 } from './lib/data'
 import { DATABASE_SAVE_EVENT } from './lib/supabase'
 import SnapshotReport from './SnapshotReport'
@@ -1315,11 +1318,96 @@ function Dashboard({ data, accentColor, isLightTheme, openGoal, setOpenGoal, set
   </>
 }
 
+function SalaryAssignmentEditor({ account, boxes, shiftTypes, shiftDays, onSave }) {
+  const [mode, setMode] = useState(account?.modo_asignacion || 'sin_asignar')
+  const [boxId, setBoxId] = useState(account?.caja_id ? String(account.caja_id) : '')
+  const [shiftTypeId, setShiftTypeId] = useState(account?.tipo_turno_id ? String(account.tipo_turno_id) : '')
+  const [weekdays, setWeekdays] = useState(() => Array.from({ length: 7 }, (_, index) => {
+    const savedDay = (account?.dias_franquero || []).find(day => Number(day.dia_semana) === index + 1)
+    return savedDay?.dia_turno_id ? String(savedDay.dia_turno_id) : ''
+  }))
+  const [saving, setSaving] = useState(false)
+  const weekdayLabels = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
+  const availableTypes = shiftTypes.filter(type => String(type.caja_id) === boxId)
+
+  useEffect(() => {
+    setMode(account?.modo_asignacion || 'sin_asignar')
+    setBoxId(account?.caja_id ? String(account.caja_id) : '')
+    setShiftTypeId(account?.tipo_turno_id ? String(account.tipo_turno_id) : '')
+    setWeekdays(Array.from({ length: 7 }, (_, index) => {
+      const savedDay = (account?.dias_franquero || []).find(day => Number(day.dia_semana) === index + 1)
+      return savedDay?.dia_turno_id ? String(savedDay.dia_turno_id) : ''
+    }))
+  }, [account])
+
+  const save = async () => {
+    const selectedWeekdays = weekdays.map((dayShiftId, index) => ({
+      weekday: index + 1,
+      dayShiftId: dayShiftId || null,
+    }))
+    const values = mode === 'fijo'
+      ? { mode, boxId: boxId || null, shiftTypeId: shiftTypeId || null, weekdays: [] }
+      : mode === 'franquero'
+        ? { mode, boxId: null, shiftTypeId: null, weekdays: selectedWeekdays }
+        : { mode, boxId: null, shiftTypeId: null, weekdays: [] }
+    if (mode === 'fijo' && (!values.boxId || !values.shiftTypeId)) return
+    setSaving(true)
+    try {
+      await onSave(values)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return <div className="salary-assignment-editor">
+    <label><span>Asignación de turnos</span><select value={mode} onChange={event => setMode(event.target.value)} disabled={saving}>
+      <option value="sin_asignar">Sin asignar</option>
+      <option value="fijo">Caja y tipo de turno fijos</option>
+      <option value="franquero">Franquero</option>
+    </select></label>
+    {mode === 'fijo' && <div className="salary-assignment-fixed">
+      <label><span>Caja</span><select value={boxId} onChange={event => { setBoxId(event.target.value); setShiftTypeId('') }} disabled={saving}>
+        <option value="">Seleccionar caja</option>
+        {boxes.map(box => <option value={box.id} key={box.id}>{box.nombre}</option>)}
+      </select></label>
+      <label><span>Tipo de turno</span><select value={shiftTypeId} onChange={event => setShiftTypeId(event.target.value)} disabled={saving || !availableTypes.length}>
+        <option value="">Seleccionar turno</option>
+        {availableTypes.map(type => <option value={type.id} key={type.id}>{type.nombre}</option>)}
+      </select></label>
+    </div>}
+    {mode === 'franquero' && <div className="salary-franchise-days">
+      {weekdayLabels.map((label, index) => {
+        const options = shiftDays.filter(day => Number(day.dia_semana) === index + 1)
+        return <label key={label}><span>{label}</span><select
+          value={weekdays[index]}
+          onChange={event => setWeekdays(current => current.map((value, dayIndex) => dayIndex === index ? event.target.value : value))}
+          disabled={saving}
+        >
+          <option value="">Franco</option>
+          {options.map(day => {
+            const type = shiftTypes.find(item => String(item.id) === String(day.tipo_turno_id))
+            const box = boxes.find(item => String(item.id) === String(type?.caja_id))
+            return <option value={day.id} key={day.id}>{box?.nombre || 'Caja'} · {type?.nombre || 'Turno'} · {day.nombre}</option>
+          })}
+        </select></label>
+      })}
+    </div>}
+    <button type="button" className="secondary-button salary-assignment-save" onClick={save} disabled={saving || (mode === 'fijo' && (!boxId || !shiftTypeId))}>
+      {saving ? 'Guardando…' : 'Guardar asignación'}
+    </button>
+  </div>
+}
+
 function SalaryAccountsPanel({ rows, onSaved, setToast }) {
   const [pin, setPin] = useState('')
   const [unlocked, setUnlocked] = useState(false)
   const [pinError, setPinError] = useState('')
+  const [withdrawal, setWithdrawal] = useState(null)
+  const [withdrawalAmount, setWithdrawalAmount] = useState('')
+  const [withdrawing, setWithdrawing] = useState(false)
+  const [resetting, setResetting] = useState(false)
   const salaryTotal = rows.reduce((total, row) => total + Number(row.valor || 0), 0)
+  const extractedTotal = rows.reduce((total, row) => total + Number(row.extraido_quincena || 0), 0)
   const salaryTarget = rows.length * 500000
   const salaryProgress = salaryTarget ? salaryTotal / salaryTarget * 100 : 0
 
@@ -1351,12 +1439,55 @@ function SalaryAccountsPanel({ rows, onSaved, setToast }) {
     })
   }
 
+  const submitWithdrawal = async event => {
+    event.preventDefault()
+    if (!withdrawal || withdrawing) return
+    const parsedAmount = parseLocalizedAmount(withdrawalAmount)
+    const amount = parsedAmount == null
+      ? null
+      : Math.round((parsedAmount + Number.EPSILON) * 100) / 100
+    const currentValue = Number(withdrawal.valor || 0)
+    if (amount == null || amount <= 0 || amount > currentValue) {
+      setToast(amount > currentValue
+        ? 'El monto supera el saldo pendiente de cobrar'
+        : 'Ingresá un monto válido para extraer')
+      return
+    }
+    setWithdrawing(true)
+    try {
+      await extractSalary(withdrawal.cuenta_sueldo_id, amount)
+      setWithdrawal(null)
+      setWithdrawalAmount('')
+      await onSaved()
+      setToast('Sueldo extraído')
+    } catch (error) {
+      setToast(error.message || 'No se pudo extraer el sueldo')
+    } finally {
+      setWithdrawing(false)
+    }
+  }
+
+  const resetQuincena = async () => {
+    if (resetting || !window.confirm('¿Reiniciar lo cobrado esta quincena en todas las cuentas? Los saldos pendientes de cobrar se conservarán.')) return
+    setResetting(true)
+    try {
+      const affected = await resetSalaryQuincena()
+      await onSaved()
+      setToast(affected ? 'Cobros de quincena reiniciados' : 'No había montos cobrados para reiniciar')
+    } catch (error) {
+      setToast(error.message || 'No se pudo reiniciar la quincena')
+    } finally {
+      setResetting(false)
+    }
+  }
+
   return <aside className="dashboard-side-panel">
     <header className="dashboard-side-panel-header salary-account-header">
       <div><WalletCards size={16} /><strong>Cuentas sueldo</strong></div>
       {unlocked && <span className="salary-account-summary">
-        Suma {money.format(salaryTotal)} · Meta {money.format(salaryTarget)} · {numberCompact.format(salaryProgress)}%
+        Pendiente {money.format(salaryTotal)} · Cobrado {money.format(extractedTotal)} · Meta {money.format(salaryTarget)} · {numberCompact.format(salaryProgress)}%
       </span>}
+      {unlocked && <button type="button" className="secondary-button salary-quincena-reset" onClick={resetQuincena} disabled={resetting}>{resetting ? 'Reiniciando…' : 'Reinicio de quincena'}</button>}
     </header>
     {!unlocked
       ? <form className="salary-pin-form" onSubmit={unlockPanel}>
@@ -1391,6 +1522,11 @@ function SalaryAccountsPanel({ rows, onSaved, setToast }) {
             {account?.cuil && <span className="salary-account-detail">CUIL {account.cuil}</span>}
             {account?.patron && <span className="salary-account-detail">Clave {account.patron}</span>}
             {account?.notas && <span className="salary-account-detail">{account.notas}</span>}
+            <div className="salary-account-balance-summary">
+              <span>Pendiente de cobrar <b>{money.format(value)}</b></span>
+              <span>Cobrado esta quincena <b>{money.format(Number(row.extraido_quincena || 0))}</b></span>
+              <span>Total de la quincena <b>{money.format(value + Number(row.extraido_quincena || 0))}</b></span>
+            </div>
             <label className="salary-account-value">
               <span className="salary-account-input"><b>$</b><input
                 key={`${row.id}-${value}`}
@@ -1401,12 +1537,30 @@ function SalaryAccountsPanel({ rows, onSaved, setToast }) {
                 placeholder="0"
                 onBlur={event => saveValue(row, event)}
               /></span>
+              <button type="button" className="salary-withdraw-button" aria-label={`Extraer sueldo de ${holderName}`} title="Extraer sueldo" disabled={value <= 0} onClick={() => {
+                setWithdrawal(row)
+                setWithdrawalAmount('')
+              }}><Banknote size={16} /></button>
             </label>
           </article>
         })}
       </div>
       : <p className="salary-panel-empty">No hay cuentas sueldo activas. Crealas desde Configuración → Matriz de cuentas.</p>}
+    {withdrawal && createPortal(<div className="salary-withdraw-overlay" onMouseDown={event => { if (event.target === event.currentTarget && !withdrawing) setWithdrawal(null) }}>
+      <form className="salary-withdraw-modal" role="dialog" aria-modal="true" aria-labelledby="salary-withdraw-title" onSubmit={submitWithdrawal}>
+        <header><div><h2 id="salary-withdraw-title">Extraer sueldo</h2><p>{withdrawal.cuentas_sueldo?.titulares_sueldo?.nombre || 'Titular'} · Pendiente {money.format(Number(withdrawal.valor || 0))}</p></div><button type="button" className="modal-close" aria-label="Cerrar" onClick={() => setWithdrawal(null)} disabled={withdrawing}><X size={17} /></button></header>
+        <label><span>Monto a extraer</span><input autoFocus type="text" inputMode="decimal" value={withdrawalAmount} onChange={event => setWithdrawalAmount(event.target.value)} placeholder="0" disabled={withdrawing} /></label>
+        <footer><button type="button" className="secondary-button" onClick={() => setWithdrawal(null)} disabled={withdrawing}>Cancelar</button><button type="submit" className="primary-button" disabled={withdrawing}>{withdrawing ? 'Procesando…' : 'Confirmar extracción'}</button></footer>
+      </form>
+    </div>, document.body)}
   </aside>
+}
+
+function getTaskDefinitionTitle(task) {
+  if (task.tareas?.titulo) return task.tareas.titulo
+  if (!task.es_sueldo) return task.titulo
+  const suffix = ` - (${task.titular_sueldo_nombre || 'Sin titular asignado'})`
+  return task.titulo.endsWith(suffix) ? task.titulo.slice(0, -suffix.length) : task.titulo
 }
 
 function TasksPanel({ shiftId, currentBoxId, boxes, accounts, rows, canEdit, onSaved, setToast }) {
@@ -1415,6 +1569,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, rows, canEdit, onS
   const [holder, setHolder] = useState('')
   const [transferAmount, setTransferAmount] = useState('')
   const [isSavings, setIsSavings] = useState(false)
+  const [isSalary, setIsSalary] = useState(false)
   const [savingsHolderId, setSavingsHolderId] = useState('')
   const [savingsWalletId, setSavingsWalletId] = useState('')
   const [createFormOpen, setCreateFormOpen] = useState(false)
@@ -1422,7 +1577,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, rows, canEdit, onS
   const [savingTaskId, setSavingTaskId] = useState(null)
   const [expandedTasks, setExpandedTasks] = useState({})
   const [editingTaskId, setEditingTaskId] = useState(null)
-  const [editDraft, setEditDraft] = useState({ title: '', alias: '', holder: '', transferAmount: '', isSavings: false, savingsHolderId: '', savingsWalletId: '' })
+  const [editDraft, setEditDraft] = useState({ title: '', alias: '', holder: '', transferAmount: '', isSavings: false, isSalary: false, savingsHolderId: '', savingsWalletId: '' })
   const [openNotes, setOpenNotes] = useState({})
   const [amountDrafts, setAmountDrafts] = useState({})
   const [noteDrafts, setNoteDrafts] = useState({})
@@ -1463,8 +1618,15 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, rows, canEdit, onS
   }
 
   const toggleTaskCompleted = task => {
-    const changes = { completed: !task.completada }
     const hasAmountDraft = Object.prototype.hasOwnProperty.call(amountDrafts, task.id)
+    const draftedAmount = hasAmountDraft && amountDrafts[task.id] !== ''
+      ? Number(amountDrafts[task.id])
+      : Number(task.monto_a_transferir || 0)
+    if (!task.completada && task.es_sueldo && draftedAmount > 0 && !task.cuenta_sueldo_id) {
+      setToast('Asigná una cuenta sueldo a este turno desde Configuración antes de completar la tarea')
+      return
+    }
+    const changes = { completed: !task.completada }
     if (hasAmountDraft) {
       const rawAmount = amountDrafts[task.id]
       if (rawAmount === '') changes.amount = null
@@ -1508,6 +1670,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, rows, canEdit, onS
         holder,
         transferAmount,
         isSavings,
+        isSalary,
         savingsAccountId: selectedSavingsAccount?.cuentas?.id,
       })
       setTitle('')
@@ -1515,6 +1678,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, rows, canEdit, onS
       setHolder('')
       setTransferAmount('')
       setIsSavings(false)
+      setIsSalary(false)
       setSavingsHolderId('')
       setSavingsWalletId('')
       setCreateFormOpen(false)
@@ -1596,11 +1760,12 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, rows, canEdit, onS
     setExpandedTasks(current => ({ ...current, [task.id]: true }))
     setEditingTaskId(task.id)
     setEditDraft({
-      title: task.titulo,
+      title: getTaskDefinitionTitle(task),
       alias: task.alias || '',
       holder: task.titular || '',
       transferAmount: task.monto_a_transferir ?? '',
       isSavings: Boolean(task.es_ahorro),
+      isSalary: Boolean(task.es_sueldo),
       savingsHolderId: savingsAccount ? savingsAccountHolderId(savingsAccount) : '',
       savingsWalletId: savingsAccount ? savingsAccountWalletId(savingsAccount) : '',
     })
@@ -1636,7 +1801,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, rows, canEdit, onS
 
   const cancelEditingTask = () => {
     setEditingTaskId(null)
-    setEditDraft({ title: '', alias: '', holder: '', transferAmount: '', isSavings: false, savingsHolderId: '', savingsWalletId: '' })
+    setEditDraft({ title: '', alias: '', holder: '', transferAmount: '', isSavings: false, isSalary: false, savingsHolderId: '', savingsWalletId: '' })
   }
 
   const cancelCreateTask = () => {
@@ -1645,6 +1810,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, rows, canEdit, onS
     setHolder('')
     setTransferAmount('')
     setIsSavings(false)
+    setIsSalary(false)
     setSavingsHolderId('')
     setSavingsWalletId('')
     setCreateFormOpen(false)
@@ -1658,7 +1824,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, rows, canEdit, onS
     {canEdit && createFormOpen && <form id="task-add-form" className="task-add-form" onSubmit={createTask}>
       <input aria-label="Título de nueva tarea" placeholder="Título de la tarea" value={title} onChange={event => setTitle(event.target.value)} disabled={creating} autoFocus />
       <label className="toggle-cell task-kind-toggle">
-        <span className="task-kind-label">Tipo: {isSavings ? 'Ahorro' : 'Gasto'}</span>
+        <span className="task-kind-label">Tipo: {isSalary ? 'Sueldo + gasto' : isSavings ? 'Ahorro' : 'Gasto'}</span>
         <input
           type="checkbox"
           aria-label="La tarea genera un movimiento de ahorro"
@@ -1666,7 +1832,10 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, rows, canEdit, onS
           onChange={event => {
             const checked = event.target.checked
             setIsSavings(checked)
-            if (checked) setHolder('')
+            if (checked) {
+              setHolder('')
+              setIsSalary(false)
+            }
             else {
               setSavingsHolderId('')
               setSavingsWalletId('')
@@ -1675,6 +1844,20 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, rows, canEdit, onS
           disabled={creating || (!isSavings && (!savingsAccounts.length || !hasSavingsDestination))}
           title={!hasSavingsDestination ? 'Se necesita otra caja para registrar el movimiento de ahorro' : !savingsAccounts.length ? 'No hay cuentas de ahorro disponibles' : undefined}
         />
+        <span aria-hidden="true" />
+      </label>
+      <label className="toggle-cell task-kind-toggle task-salary-toggle">
+        <span className="task-kind-label">Es tarea de sueldo</span>
+        <input type="checkbox" checked={isSalary} onChange={event => {
+          const checked = event.target.checked
+          setIsSalary(checked)
+          if (checked) {
+            setIsSavings(false)
+            setSavingsHolderId('')
+            setSavingsWalletId('')
+            setHolder('')
+          }
+        }} disabled={creating} />
         <span aria-hidden="true" />
       </label>
       <div className="task-add-details">
@@ -1690,7 +1873,9 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, rows, canEdit, onS
               {savingsWalletsFor(savingsHolderId).map(account => <option value={savingsAccountWalletId(account)} key={account.id}>{account.cuentas?.billeteras?.nombre || 'Sin billetera'}</option>)}
             </select></label>
           </>
-          : <input aria-label="Titular de la tarea" placeholder="Titular (opcional)" value={holder} onChange={event => setHolder(event.target.value)} disabled={creating} />}
+          : isSalary
+            ? <span className="task-salary-assignment-hint">La cuenta sueldo se determina por la caja y el turno configurados.</span>
+            : <input aria-label="Titular de la tarea" placeholder="Titular (opcional)" value={holder} onChange={event => setHolder(event.target.value)} disabled={creating} />}
         <label><span>Monto fijo (opcional)</span><input aria-label="Monto fijo de la tarea" type="number" min="0" step="0.01" placeholder="Opcional" value={transferAmount} onChange={event => setTransferAmount(event.target.value)} disabled={creating} /></label>
       </div>
       <div className="task-add-actions">
@@ -1716,7 +1901,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, rows, canEdit, onS
             ? <form className="task-add-form task-edit-form" onSubmit={event => saveTaskDefinition(task, event)}>
               <input aria-label="Título de tarea" value={editDraft.title} onChange={event => setEditDraft(current => ({ ...current, title: event.target.value }))} disabled={savingTaskId === task.id} />
               <label className="toggle-cell task-kind-toggle">
-                <span className="task-kind-label">Tipo: {editDraft.isSavings ? 'Ahorro' : 'Gasto'}</span>
+                <span className="task-kind-label">Tipo: {editDraft.isSalary ? 'Sueldo + gasto' : editDraft.isSavings ? 'Ahorro' : 'Gasto'}</span>
                 <input
                   type="checkbox"
                   aria-label="La tarea genera un movimiento de ahorro"
@@ -1726,6 +1911,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, rows, canEdit, onS
                     setEditDraft(current => ({
                       ...current,
                       isSavings: checked,
+                      isSalary: checked ? false : current.isSalary,
                       holder: checked ? '' : current.holder,
                       savingsHolderId: checked ? current.savingsHolderId : '',
                       savingsWalletId: checked ? current.savingsWalletId : '',
@@ -1734,6 +1920,21 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, rows, canEdit, onS
                   disabled={savingTaskId === task.id || (!editDraft.isSavings && (!savingsAccounts.length || !hasSavingsDestination))}
                   title={!hasSavingsDestination ? 'Se necesita otra caja para registrar el movimiento de ahorro' : !savingsAccounts.length ? 'No hay cuentas de ahorro disponibles' : undefined}
                 />
+                <span aria-hidden="true" />
+              </label>
+              <label className="toggle-cell task-kind-toggle task-salary-toggle">
+                <span className="task-kind-label">Es tarea de sueldo</span>
+                <input type="checkbox" checked={editDraft.isSalary} onChange={event => {
+                  const checked = event.target.checked
+                  setEditDraft(current => ({
+                    ...current,
+                    isSalary: checked,
+                    isSavings: checked ? false : current.isSavings,
+                    holder: checked ? '' : current.holder,
+                    savingsHolderId: checked ? '' : current.savingsHolderId,
+                    savingsWalletId: checked ? '' : current.savingsWalletId,
+                  }))
+                }} disabled={savingTaskId === task.id} />
                 <span aria-hidden="true" />
               </label>
               <div className="task-add-details">
@@ -1749,7 +1950,9 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, rows, canEdit, onS
                       {savingsWalletsFor(editDraft.savingsHolderId).map(account => <option value={savingsAccountWalletId(account)} key={account.id}>{account.cuentas?.billeteras?.nombre || 'Sin billetera'}</option>)}
                     </select></label>
                   </>
-                  : <input aria-label="Titular de tarea" placeholder="Titular (opcional)" value={editDraft.holder} onChange={event => setEditDraft(current => ({ ...current, holder: event.target.value }))} disabled={savingTaskId === task.id} />}
+                  : editDraft.isSalary
+                    ? <span className="task-salary-assignment-hint">La cuenta sueldo se determina por la caja y el turno configurados.</span>
+                    : <input aria-label="Titular de tarea" placeholder="Titular (opcional)" value={editDraft.holder} onChange={event => setEditDraft(current => ({ ...current, holder: event.target.value }))} disabled={savingTaskId === task.id} />}
                 <label><span>Monto fijo (opcional)</span><input aria-label="Monto fijo de la tarea" type="number" min="0" step="0.01" placeholder="Opcional" value={editDraft.transferAmount} onChange={event => setEditDraft(current => ({ ...current, transferAmount: event.target.value }))} disabled={savingTaskId === task.id} /></label>
               </div>
               <div className="task-add-actions">
@@ -1757,10 +1960,12 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, rows, canEdit, onS
                 <button type="submit" className="close-button" disabled={savingTaskId === task.id || !editDraft.title.trim()}>{savingTaskId === task.id ? 'Guardando...' : 'Guardar cambios'} <Check size={14} /></button>
               </div>
             </form>
-            : (task.alias || task.titular || task.es_ahorro || task.monto_a_transferir != null) && <div className="task-definition-details">
+            : (task.alias || task.titular || task.es_ahorro || task.es_sueldo || task.monto_a_transferir != null) && <div className="task-definition-details">
               {task.alias && <span><b>Alias:</b> {task.alias}</span>}
               {task.es_ahorro
                 ? <span><b>Ahorro:</b> {savingsAccountLabel(task.cuenta_ahorro_id)}</span>
+                : task.es_sueldo
+                  ? <span><b>Sueldo:</b> {task.titular_sueldo_nombre || 'Sin cuenta asignada'}; también genera un gasto</span>
                 : task.titular && <span><b>Titular:</b> {task.titular}</span>}
               {task.monto_a_transferir != null && <span><b>Monto fijo:</b> {moneyWithCents.format(Number(task.monto_a_transferir))}</span>}
             </div>}
@@ -5159,6 +5364,11 @@ function LiveSettings({ data, selectedBoxId, setToast, onSaved, onCloseBox }) {
     input.value = saved ? value : previousValue
   }
 
+  const saveSalaryAssignment = (account, values) => persistUpdate(
+    () => saveSalaryAccountAssignment(account.id, values),
+    'Asignación de sueldo actualizada',
+  )
+
   const handleFormatDatabase = async () => {
     if (!window.confirm('Esto eliminará todos los datos de la aplicación y reiniciará los IDs. ¿Continuar?')) return
     if (!window.confirm('Confirmá nuevamente: esta acción no se puede deshacer.')) return
@@ -5865,7 +6075,7 @@ function LiveSettings({ data, selectedBoxId, setToast, onSaved, onCloseBox }) {
             <h3>Cuentas sueldo</h3>
             <span>Independientes de la caja y de los titulares operativos</span>
           </div>
-          <p className="salary-settings-description">Cada titular tiene una cuenta propia y un saldo por turno. Estos saldos no se incluyen en los totales ni en los reportes de caja.</p>
+          <p className="salary-settings-description">El saldo pendiente y lo cobrado en la quincena se comparten por cuenta. Asigná cada titular a una caja y turno fijo o configurá los siete días para una persona franquera.</p>
           <form className="salary-holder-add" onSubmit={async (event) => {
             event.preventDefault()
             const name = salaryHolderDraft.trim()
@@ -5910,6 +6120,14 @@ function LiveSettings({ data, selectedBoxId, setToast, onSaved, onCloseBox }) {
                     }}
                   />
                 </div>
+                {account && <SalaryAssignmentEditor
+                  key={`${account.id}-${account.modo_asignacion || 'sin_asignar'}`}
+                  account={account}
+                  boxes={localData.boxes || []}
+                  shiftTypes={localData.shiftTypes || []}
+                  shiftDays={localData.shiftDays || []}
+                  onSave={values => saveSalaryAssignment(account, values)}
+                />}
                 <div className="salary-settings-fields">
                   <label><span>Alias</span><input defaultValue={account?.alias || ''} onBlur={(event) => saveSalaryAccountField(event, account, 'alias', 'alias', 'Alias')} /></label>
                   <label><span>CUIL</span><input defaultValue={account?.cuil || ''} onBlur={(event) => saveSalaryAccountField(event, account, 'cuil', 'cuil', 'CUIL')} /></label>
