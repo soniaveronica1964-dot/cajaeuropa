@@ -1512,6 +1512,12 @@ function SalarySettingsAccountRow({
         onSave={values => onSaveAssignment(account, values)}
       />}
       <div className="salary-settings-fields">
+        <label><span>Meta</span><input
+          type="text"
+          inputMode="decimal"
+          defaultValue={numberCompact.format(Number(account?.meta || 0))}
+          onBlur={event => onSaveField(event, account, 'meta', 'meta', 'Meta', true)}
+        /></label>
         <label><span>Alias</span><input defaultValue={account?.alias || ''} onBlur={event => onSaveField(event, account, 'alias', 'alias', 'Alias')} /></label>
         <label><span>CUIL</span><input defaultValue={account?.cuil || ''} onBlur={event => onSaveField(event, account, 'cuil', 'cuil', 'CUIL')} /></label>
         <label><span>Contraseña / patrón</span><input defaultValue={account?.patron || ''} onBlur={event => onSaveField(event, account, 'patron', 'password', 'Contraseña')} /></label>
@@ -1529,10 +1535,11 @@ function SalaryAccountsPanel({ rows, onSaved, setToast }) {
   const [withdrawalAmount, setWithdrawalAmount] = useState('')
   const [withdrawing, setWithdrawing] = useState(false)
   const [resetting, setResetting] = useState(false)
-  const salaryTotal = rows.reduce((total, row) => total + Number(row.valor || 0), 0)
+  const salaryToCollect = rows.reduce((total, row) => total + Number(row.valor || 0), 0)
   const extractedTotal = rows.reduce((total, row) => total + Number(row.extraido_quincena || 0), 0)
-  const salaryTarget = rows.length * 500000
-  const salaryProgress = salaryTarget ? salaryTotal / salaryTarget * 100 : 0
+  const salaryTarget = rows.reduce((total, row) => total + Number(row.cuentas_sueldo?.meta || 0), 0)
+  const salaryPending = Math.max(salaryTarget - extractedTotal - salaryToCollect, 0)
+  const salaryProgress = salaryTarget ? (extractedTotal + salaryToCollect) / salaryTarget * 100 : 0
 
   const unlockPanel = event => {
     event.preventDefault()
@@ -1572,7 +1579,7 @@ function SalaryAccountsPanel({ rows, onSaved, setToast }) {
     const currentValue = Number(withdrawal.valor || 0)
     if (amount == null || amount <= 0 || amount > currentValue) {
       setToast(amount > currentValue
-        ? 'El monto supera el saldo pendiente de cobrar'
+        ? 'El monto supera el monto por cobrar'
         : 'Ingresá un monto válido para extraer')
       return
     }
@@ -1607,9 +1614,6 @@ function SalaryAccountsPanel({ rows, onSaved, setToast }) {
   return <aside className="dashboard-side-panel">
     <header className="dashboard-side-panel-header salary-account-header">
       <div><WalletCards size={16} /><strong>Cuentas sueldo</strong></div>
-      {unlocked && <span className="salary-account-summary">
-        Pendiente {money.format(salaryTotal)} · Cobrado {money.format(extractedTotal)} · Meta {money.format(salaryTarget)} · {numberCompact.format(salaryProgress)}%
-      </span>}
     </header>
     {!unlocked
       ? <form className="salary-pin-form" onSubmit={unlockPanel}>
@@ -1638,7 +1642,10 @@ function SalaryAccountsPanel({ rows, onSaved, setToast }) {
             {rows.map(row => {
               const account = row.cuentas_sueldo
               const holderName = account?.titulares_sueldo?.nombre || 'Titular'
-              const value = Number(row.valor || 0)
+              const target = Number(account?.meta || 0)
+              const toCollect = Number(row.valor || 0)
+              const collected = Number(row.extraido_quincena || 0)
+              const pending = Math.max(target - collected - toCollect, 0)
               return <article className="salary-account-column" key={row.id}>
                 <h3>{holderName}</h3>
                 {account?.alias && <span className="salary-account-alias">{account.alias}</span>}
@@ -1646,21 +1653,22 @@ function SalaryAccountsPanel({ rows, onSaved, setToast }) {
                 {account?.patron && <span className="salary-account-detail">Clave {account.patron}</span>}
                 {account?.notas && <span className="salary-account-detail">{account.notas}</span>}
                 <div className="salary-account-balance-summary">
-                  <span>Pendiente de cobrar <b>{money.format(value)}</b></span>
-                  <span>Cobrado esta quincena <b>{money.format(Number(row.extraido_quincena || 0))}</b></span>
-                  <span>Total de la quincena <b>{money.format(value + Number(row.extraido_quincena || 0))}</b></span>
+                  <span>Meta <b>{money.format(target)}</b></span>
+                  <span>Cobrado <b>{money.format(collected)}</b></span>
+                  <span>Por cobrar <b>{money.format(toCollect)}</b></span>
+                  <span>Pendiente <b>{money.format(pending)}</b></span>
                 </div>
                 <label className="salary-account-value">
                   <span className="salary-account-input"><b>$</b><input
-                    key={`${row.id}-${value}`}
+                    key={`${row.id}-${toCollect}`}
                     type="text"
                     inputMode="decimal"
-                    aria-label={`Saldo de ${holderName}`}
-                    defaultValue={value ? numberCompact.format(value) : ''}
+                    aria-label={`Monto por cobrar de ${holderName}`}
+                    defaultValue={toCollect ? numberCompact.format(toCollect) : ''}
                     placeholder="0"
                     onBlur={event => saveValue(row, event)}
                   /></span>
-                  <button type="button" className="salary-withdraw-button" aria-label={`Extraer sueldo de ${holderName}`} title="Extraer sueldo" disabled={value <= 0} onClick={() => {
+                  <button type="button" className="salary-withdraw-button" aria-label={`Extraer sueldo de ${holderName}`} title="Extraer sueldo" disabled={toCollect <= 0} onClick={() => {
                     setWithdrawal(row)
                     setWithdrawalAmount('')
                   }}><Banknote size={16} /></button>
@@ -1670,6 +1678,13 @@ function SalaryAccountsPanel({ rows, onSaved, setToast }) {
           </div>
           : <p className="salary-panel-empty">No hay cuentas sueldo activas. Crealas desde Configuración → Matriz de cuentas.</p>}
         <div className="salary-quincena-reset-wrap">
+          <div className="salary-account-summary">
+            <span>Meta <b>{money.format(salaryTarget)}</b></span>
+            <span>Cobrado <b>{money.format(extractedTotal)}</b></span>
+            <span>Por cobrar <b>{money.format(salaryToCollect)}</b></span>
+            <span>Pendiente <b>{money.format(salaryPending)}</b></span>
+            <span className="salary-account-progress">{numberCompact.format(salaryProgress)}%</span>
+          </div>
           <button type="button" className="secondary-button salary-quincena-reset" onClick={resetQuincena} disabled={resetting}>
             {resetting ? 'Reiniciando…' : 'Reiniciar quincena'}
           </button>
@@ -1677,7 +1692,7 @@ function SalaryAccountsPanel({ rows, onSaved, setToast }) {
       </>}
     {withdrawal && createPortal(<div className="salary-withdraw-overlay" onMouseDown={event => { if (event.target === event.currentTarget && !withdrawing) setWithdrawal(null) }}>
       <form className="salary-withdraw-modal" role="dialog" aria-modal="true" aria-labelledby="salary-withdraw-title" onSubmit={submitWithdrawal}>
-        <header><div><h2 id="salary-withdraw-title">Extraer sueldo</h2><p>{withdrawal.cuentas_sueldo?.titulares_sueldo?.nombre || 'Titular'} · Pendiente {money.format(Number(withdrawal.valor || 0))}</p></div><button type="button" className="modal-close" aria-label="Cerrar" onClick={() => setWithdrawal(null)} disabled={withdrawing}><X size={17} /></button></header>
+        <header><div><h2 id="salary-withdraw-title">Extraer sueldo</h2><p>{withdrawal.cuentas_sueldo?.titulares_sueldo?.nombre || 'Titular'} · Por cobrar {money.format(Number(withdrawal.valor || 0))}</p></div><button type="button" className="modal-close" aria-label="Cerrar" onClick={() => setWithdrawal(null)} disabled={withdrawing}><X size={17} /></button></header>
         <label><span>Monto a extraer</span><input autoFocus type="text" inputMode="decimal" value={withdrawalAmount} onChange={event => setWithdrawalAmount(event.target.value)} placeholder="0" disabled={withdrawing} /></label>
         <footer><button type="button" className="secondary-button" onClick={() => setWithdrawal(null)} disabled={withdrawing}>Cancelar</button><button type="submit" className="primary-button" disabled={withdrawing}>{withdrawing ? 'Procesando…' : 'Confirmar extracción'}</button></footer>
       </form>
@@ -5510,19 +5525,38 @@ function LiveSettings({ data, selectedBoxId, setToast, onSaved, onCloseBox }) {
     return fresh
   }
 
-  const saveSalaryAccountField = async (event, account, field, changeKey, label) => {
+  const saveSalaryAccountField = async (event, account, field, changeKey, label, isAmount = false) => {
     const input = event.currentTarget
-    const previousValue = String(account?.[field] || '')
+    const previousValue = account?.[field] ?? ''
+    if (isAmount) {
+      const previousAmount = Number(previousValue || 0)
+      const amount = parseLocalizedAmount(input.value)
+      if (amount == null || amount < 0) {
+        input.value = numberCompact.format(previousAmount)
+        setToast('Ingresá una meta válida para la cuenta de sueldo')
+        return
+      }
+      if (!account || amount === previousAmount) {
+        input.value = numberCompact.format(previousAmount)
+        return
+      }
+      const saved = await persistUpdate(
+        () => updateSalaryAccount(account.id, { [changeKey]: amount }),
+        `${label} actualizada`,
+      )
+      input.value = numberCompact.format(saved ? amount : previousAmount)
+      return
+    }
     const value = input.value.trim()
-    if (!account || value === previousValue) {
-      input.value = previousValue
+    if (!account || value === String(previousValue)) {
+      input.value = String(previousValue)
       return
     }
     const saved = await persistUpdate(
       () => updateSalaryAccount(account.id, { [changeKey]: value }),
       `${label} actualizado`,
     )
-    input.value = saved ? value : previousValue
+    input.value = saved ? value : String(previousValue)
   }
 
   const renameSalaryHolder = async (holder, event) => {
@@ -6247,7 +6281,7 @@ function LiveSettings({ data, selectedBoxId, setToast, onSaved, onCloseBox }) {
             <h3>Cuentas sueldo</h3>
             <span>Independientes de la caja y de los titulares operativos</span>
           </div>
-          <p className="salary-settings-description">El saldo pendiente y lo cobrado en la quincena se comparten por cuenta. Asigná cada titular a una caja y turno fijo o configurá los siete días para una persona franquera.</p>
+          <p className="salary-settings-description">La meta, el monto por cobrar y lo cobrado en la quincena se comparten por cuenta. Asigná cada titular a una caja y turno fijo o configurá los siete días para una persona franquera.</p>
           <form className="salary-holder-add" onSubmit={async (event) => {
             event.preventDefault()
             const name = salaryHolderDraft.trim()

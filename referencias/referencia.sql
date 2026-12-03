@@ -350,6 +350,7 @@ CREATE TABLE cuentas_sueldo (
     cuil TEXT NOT NULL DEFAULT '',
     patron TEXT NOT NULL DEFAULT '',
     notas TEXT NOT NULL DEFAULT '',
+    meta NUMERIC(14,2) NOT NULL DEFAULT 500000 CHECK (meta >= 0),
     activa BOOLEAN NOT NULL DEFAULT FALSE,
     modo_asignacion TEXT NOT NULL DEFAULT 'sin_asignar'
         CHECK (modo_asignacion IN ('sin_asignar', 'fijo', 'franquero')),

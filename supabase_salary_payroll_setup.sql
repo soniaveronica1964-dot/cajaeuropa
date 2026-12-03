@@ -1,12 +1,22 @@
 BEGIN;
 
 ALTER TABLE public.cuentas_sueldo
+  ADD COLUMN IF NOT EXISTS meta NUMERIC(14,2) NOT NULL DEFAULT 500000,
   ADD COLUMN IF NOT EXISTS modo_asignacion TEXT NOT NULL DEFAULT 'sin_asignar',
   ADD COLUMN IF NOT EXISTS caja_id BIGINT,
   ADD COLUMN IF NOT EXISTS tipo_turno_id BIGINT;
 
 DO $$
 BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'chk_cuentas_sueldo_meta'
+      AND conrelid = 'public.cuentas_sueldo'::regclass
+  ) THEN
+    ALTER TABLE public.cuentas_sueldo
+      ADD CONSTRAINT chk_cuentas_sueldo_meta CHECK (meta >= 0);
+  END IF;
+
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
     WHERE conname = 'fk_cuentas_sueldo_caja'

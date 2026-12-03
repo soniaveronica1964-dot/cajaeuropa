@@ -81,7 +81,7 @@ export async function loadCurrentShiftData(boxId = null, shiftId = null) {
     query('paneles', 'id, nombre, caja_id', request => request.order('id', { ascending: true })),
     query('categorias_usuario', 'id, nombre, color_id, emote_tipo, colores(nombre, hex)', request => request.order('id', { ascending: true })),
     query('titulares_sueldo', 'id, nombre, orden_num, is_off', request => request.eq('is_off', false).order('orden_num', { ascending: true }).order('id', { ascending: true })),
-    query('cuentas_sueldo', 'id, titular_sueldo_id, alias, cuil, patron, notas, activa, modo_asignacion, caja_id, tipo_turno_id, titulares_sueldo(nombre, is_off)', request => request.order('id', { ascending: true })),
+    query('cuentas_sueldo', 'id, titular_sueldo_id, alias, cuil, patron, notas, meta, activa, modo_asignacion, caja_id, tipo_turno_id, titulares_sueldo(nombre, is_off)', request => request.order('id', { ascending: true })),
     query('cuentas_sueldo_franquero', 'id, cuenta_sueldo_id, dia_semana, es_franco, dia_turno_id', request => request.order('dia_semana', { ascending: true })),
   ])
   for (const account of salaryAccounts) {
@@ -142,7 +142,7 @@ export async function loadCurrentShiftData(boxId = null, shiftId = null) {
 
   const salaryAccountValues = await query(
     'cuentas_sueldo_x_turno',
-    'id, turno_id, cuenta_sueldo_id, valor, cuentas_sueldo!inner(id, titular_sueldo_id, alias, cuil, patron, notas, activa, titulares_sueldo(id, nombre, is_off))',
+    'id, turno_id, cuenta_sueldo_id, valor, cuentas_sueldo!inner(id, titular_sueldo_id, alias, cuil, patron, notas, meta, activa, titulares_sueldo(id, nombre, is_off))',
     request => request.eq('turno_id', shift.id).order('id', { ascending: true }),
   )
   const sharedSalaryValues = await query(
@@ -1448,6 +1448,7 @@ export async function updateSalaryAccount(id, changes) {
   if (Object.prototype.hasOwnProperty.call(changes, 'cuil')) values.cuil = String(changes.cuil ?? '').trim()
   if (Object.prototype.hasOwnProperty.call(changes, 'password')) values.patron = String(changes.password ?? '').trim()
   if (Object.prototype.hasOwnProperty.call(changes, 'notes')) values.notas = String(changes.notes ?? '').trim()
+  if (Object.prototype.hasOwnProperty.call(changes, 'meta')) values.meta = roundAmountToCents(requireNonNegativeAmount(changes.meta))
   if (Object.prototype.hasOwnProperty.call(changes, 'active')) values.activa = Boolean(changes.active)
   if (!Object.keys(values).length) throw new Error('No hay cambios para guardar en la cuenta de sueldo')
   const updatedAccount = await updateRow('cuentas_sueldo', id, values)
