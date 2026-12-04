@@ -2657,7 +2657,9 @@ export async function closeAndStartNextShift({ shiftId, dayId, finalAmount, star
         `${String(account.cuenta_id)}:${String(newShift.caja_id)}`,
         account.id,
       ]))
-      const inheritableLines = (previousLines || []).flatMap((line) => {
+      const nextAccountByLinkId = new Map((nextAccounts || []).map((account) => [String(account.id), account]))
+      const inheritableLinesByAccountLinkId = new Map()
+      for (const line of previousLines || []) {
         const previousAccount = previousAccounts.find(account => String(account.id) === String(line.cuenta_x_turno_id))
         const accountId = accountIdsByLinkId.get(String(line.cuenta_x_turno_id))
         const nextAccountLinkId = accountId
@@ -2665,10 +2667,19 @@ export async function closeAndStartNextShift({ shiftId, dayId, finalAmount, star
             || nextAccountById.get(`${accountId}:${String(previousAccount?.caja_id)}`)
             || null
           : null
-        if (!nextAccountLinkId) return []
+        if (!nextAccountLinkId) continue
+
         const { id, ...lineData } = line
-        return [{ ...lineData, cuenta_x_turno_id: nextAccountLinkId }]
-      })
+        const inheritedLine = {
+          line: { ...lineData, cuenta_x_turno_id: nextAccountLinkId },
+          sourceMatchesDestination: String(previousAccount?.caja_id) === String(nextAccountByLinkId.get(String(nextAccountLinkId))?.caja_id),
+        }
+        const existingLine = inheritableLinesByAccountLinkId.get(String(nextAccountLinkId))
+        if (!existingLine || (!existingLine.sourceMatchesDestination && inheritedLine.sourceMatchesDestination)) {
+          inheritableLinesByAccountLinkId.set(String(nextAccountLinkId), inheritedLine)
+        }
+      }
+      const inheritableLines = [...inheritableLinesByAccountLinkId.values()].map(({ line }) => line)
       const { data: nextLogistics, error: nextLogisticsError } = await supabase
         .from('logistica')
         .insert({ turno_id: newShift.id })
