@@ -1311,7 +1311,7 @@ function Dashboard({ data, accentColor, isLightTheme, openGoal, setOpenGoal, set
     <div className={`dashboard-grid ${sidePanel ? 'side-panel-open' : ''} ${sidePanel === 'tasks' ? 'tasks-panel-open' : ''}`}>
       <div className="dashboard-main">
         <div className="top-panels"><Publicity rows={data.advertising} boxes={data.boxes} setToast={setToast} onSaved={onSaved} /><BonusList key={data.shift.id} shiftId={data.shift.id} shift={data.shift} rows={data.bonuses} onSaved={onSaved} onCreated={onBonusCreated} setToast={setToast} /><ChipSummary chips={data.chips} setToast={setToast} onChipFinalSaved={onChipFinalSaved} onChipFinalPreview={updateChipFinalDraft} /></div>
-        <AccountMatrix accounts={accounts} holders={accountHolders} wallets={accountWallets} boxes={data.boxes || []} activeTurns={data.activeTurns || []} currentBoxId={data.shift.caja_id} accentColor={accentColor} isLightTheme={isLightTheme} setToast={setToast} onSaved={onSaved} onAccountValueDraft={updateAccountValueDraft} />
+        <AccountMatrix accounts={accounts} holders={accountHolders} wallets={accountWallets} logisticsRows={data.logistics || []} boxes={data.boxes || []} activeTurns={data.activeTurns || []} currentBoxId={data.shift.caja_id} accentColor={accentColor} isLightTheme={isLightTheme} setToast={setToast} onSaved={onSaved} onAccountValueDraft={updateAccountValueDraft} />
         <div className="three-panels"><LogisticsCard rows={data.logistics} accountTypes={data.accountTypes} setToast={setToast} onSaved={onSaved} /><StatusCard boxId={data.shift.caja_id} setToast={setToast} /><UsersCard users={data.users} onCreate={onCreateUser} onEdit={onEditUser} /></div>
         <div className="operations-grid">
           <MovementCard title="Gastos" kind="expenses" shiftId={data.shift.id} options={data.expenseTypes} icon={FileText} amount={expensesTotal} rows={standardExpenses} onSaved={onSaved} setToast={setToast} />
@@ -3074,14 +3074,18 @@ function ChipSummary({ chips, setToast, onChipFinalSaved, onChipFinalPreview }) 
     ))}</div> : <EmptyInline text="No hay fichas configuradas para este turno." />}
   </section>
 }
-function AccountMatrix({ accounts, holders, wallets, boxes, activeTurns, currentBoxId, accentColor, isLightTheme, setToast, onSaved, onAccountValueDraft }) {
+function AccountMatrix({ accounts, holders, wallets, logisticsRows, boxes, activeTurns, currentBoxId, accentColor, isLightTheme, setToast, onSaved, onAccountValueDraft }) {
   const [flagOverrides, setFlagOverrides] = useState({})
   const [expandedAccountTypes, setExpandedAccountTypes] = useState(readStoredAccountSections)
   const [hoveredAccount, setHoveredAccount] = useState(null)
   const [credentialTooltipPosition, setCredentialTooltipPosition] = useState(null)
+  const [logisticsUseTooltip, setLogisticsUseTooltip] = useState(null)
   const [sharedOwnerMenu, setSharedOwnerMenu] = useState(null)
   const credentialTooltipTimer = useRef(null)
   const credentialTooltipShowTimer = useRef(null)
+  const logisticsUseByAccountId = new Map(
+    logisticsRows.map(row => [String(row.cuenta_x_turno_id), latestLogisticsReset(row)]),
+  )
   const accountTypeSections = [
     { key: 'deposit', label: 'Billeteras depósitos', matches: account => account.accountType?.es_deposito },
     { key: 'shared', label: 'Billeteras compartidas', matches: account => account.accountType?.es_compartido },
@@ -3146,6 +3150,20 @@ function AccountMatrix({ accounts, holders, wallets, boxes, activeTurns, current
   const keepAccountCredentialsVisible = () => {
     if (credentialTooltipTimer.current) clearTimeout(credentialTooltipTimer.current)
     credentialTooltipTimer.current = null
+  }
+  const showLogisticsUseTooltip = (event, label, tone) => {
+    const rect = event.currentTarget.getBoundingClientRect()
+    const pageZoom = Number.parseFloat(window.getComputedStyle(document.documentElement).zoom) || 1
+    const tooltipWidth = 205
+    const left = Math.min(
+      Math.max(8, rect.left / pageZoom),
+      Math.max(8, window.innerWidth - tooltipWidth - 8),
+    )
+    setLogisticsUseTooltip({
+      label,
+      tone,
+      position: { left, top: Math.max(8, rect.top / pageZoom - 8) },
+    })
   }
 
   useEffect(() => () => {
@@ -3256,6 +3274,11 @@ function AccountMatrix({ accounts, holders, wallets, boxes, activeTurns, current
             : currentBoxId
           const ownerColor = ownerBox?.colores?.hex || '#879598'
           const accountLabel = account.accountType?.es_deposito ? 'depósito' : 'compartido'
+          const logisticsUseAt = logisticsUseByAccountId.get(String(account.id))
+          const logisticsUseTone = dateTone(logisticsUseAt)
+          const logisticsUseLabel = logisticsUseAt
+            ? `Último uso · ${logisticsDateLabel(logisticsUseAt)}`
+            : ''
           return <div
             className="matrix-account-cell"
             key={`${keyPrefix}-${holder}-${wallet}`}
@@ -3285,6 +3308,16 @@ function AccountMatrix({ accounts, holders, wallets, boxes, activeTurns, current
                 aria-label={`Valor ${wallet}, ${holder}`}
               />
             </label>
+            {['today', 'yesterday'].includes(logisticsUseTone) && <button
+              type="button"
+              className={`matrix-logistics-use-mark ${logisticsUseTone}`}
+              aria-label={`Uso reciente en logística: ${logisticsUseLabel}`}
+              aria-describedby="matrix-logistics-use-tooltip"
+              onMouseEnter={event => showLogisticsUseTooltip(event, logisticsUseLabel, logisticsUseTone)}
+              onMouseLeave={() => setLogisticsUseTooltip(null)}
+              onFocus={event => showLogisticsUseTooltip(event, logisticsUseLabel, logisticsUseTone)}
+              onBlur={() => setLogisticsUseTooltip(null)}
+            />}
             {(canCollect || canWithdraw) && <div className="matrix-account-flags">
               {canCollect && <label className="matrix-flag" title="Cobros">
                 <input type="checkbox" aria-label={`Cobros ${wallet}, ${holder}`} checked={Boolean(flags.cobros)} onChange={(event) => saveFlag(account, 'cobros', event.target.checked)} />
@@ -3368,6 +3401,18 @@ function AccountMatrix({ accounts, holders, wallets, boxes, activeTurns, current
             <span>{value || '—'}</span>
           </div>
         ))}
+      </div>,
+      document.body,
+    )}
+    {logisticsUseTooltip && createPortal(
+      <div
+        id="matrix-logistics-use-tooltip"
+        className="matrix-logistics-use-tooltip"
+        role="tooltip"
+        data-tone={logisticsUseTooltip.tone}
+        style={logisticsUseTooltip.position}
+      >
+        {logisticsUseTooltip.label}
       </div>,
       document.body,
     )}

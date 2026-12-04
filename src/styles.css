@@ -2147,6 +2147,68 @@ input[type="time"] { color-scheme: dark; }
   min-width: 0;
 }
 
+.matrix-logistics-use-mark {
+  position: absolute;
+  z-index: 2;
+  bottom: 3px;
+  left: 3px;
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.matrix-logistics-use-mark::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--logistics-use-color);
+  box-shadow: 0 0 5px color-mix(in srgb, var(--logistics-use-color) 60%, transparent);
+  content: '';
+}
+
+.matrix-logistics-use-mark.today { --logistics-use-color: #ef5651; }
+.matrix-logistics-use-mark.yesterday { --logistics-use-color: #f1a64a; }
+
+.matrix-logistics-use-mark:hover::before,
+.matrix-logistics-use-mark:focus-visible::before {
+  transform: scale(1.2);
+}
+
+.matrix-logistics-use-tooltip {
+  position: fixed;
+  z-index: 260;
+  padding: 6px 8px;
+  transform: translateY(-100%);
+  border: 1px solid color-mix(in srgb, var(--logistics-use-color) 48%, transparent);
+  border-radius: 5px;
+  background: var(--panel-elevated);
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.3);
+  color: var(--text);
+  font: 9px 'DM Mono', monospace;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: matrix-logistics-tooltip-enter 120ms ease-out both;
+}
+
+.matrix-logistics-use-tooltip[data-tone='today'] { --logistics-use-color: #ef5651; }
+.matrix-logistics-use-tooltip[data-tone='yesterday'] { --logistics-use-color: #f1a64a; }
+
+@keyframes matrix-logistics-tooltip-enter {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-100% - 3px));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(-100%);
+  }
+}
+
 .matrix-shared-owner-control {
   display: grid;
   flex: 0 0 14px;
