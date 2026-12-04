@@ -3307,17 +3307,27 @@ function AccountMatrix({ accounts, holders, wallets, logisticsRows, boxes, activ
                 onBlur={(event) => saveAccount(account, event)}
                 aria-label={`Valor ${wallet}, ${holder}`}
               />
+              {['today', 'yesterday'].includes(logisticsUseTone) && <span
+                className={`matrix-logistics-use-mark ${logisticsUseTone}`}
+                role="img"
+                tabIndex={0}
+                aria-label={`Uso reciente en logística: ${logisticsUseLabel}`}
+                aria-describedby="matrix-logistics-use-tooltip"
+              onMouseEnter={event => {
+                event.stopPropagation()
+                showLogisticsUseTooltip(event, logisticsUseLabel, logisticsUseTone)
+              }}
+                onMouseLeave={() => setLogisticsUseTooltip(null)}
+              onFocus={event => {
+                event.stopPropagation()
+                showLogisticsUseTooltip(event, logisticsUseLabel, logisticsUseTone)
+              }}
+              onBlur={event => {
+                event.stopPropagation()
+                setLogisticsUseTooltip(null)
+              }}
+              />}
             </label>
-            {['today', 'yesterday'].includes(logisticsUseTone) && <button
-              type="button"
-              className={`matrix-logistics-use-mark ${logisticsUseTone}`}
-              aria-label={`Uso reciente en logística: ${logisticsUseLabel}`}
-              aria-describedby="matrix-logistics-use-tooltip"
-              onMouseEnter={event => showLogisticsUseTooltip(event, logisticsUseLabel, logisticsUseTone)}
-              onMouseLeave={() => setLogisticsUseTooltip(null)}
-              onFocus={event => showLogisticsUseTooltip(event, logisticsUseLabel, logisticsUseTone)}
-              onBlur={() => setLogisticsUseTooltip(null)}
-            />}
             {(canCollect || canWithdraw) && <div className="matrix-account-flags">
               {canCollect && <label className="matrix-flag" title="Cobros">
                 <input type="checkbox" aria-label={`Cobros ${wallet}, ${holder}`} checked={Boolean(flags.cobros)} onChange={(event) => saveFlag(account, 'cobros', event.target.checked)} />

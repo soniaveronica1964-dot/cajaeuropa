@@ -2150,33 +2150,23 @@ input[type="time"] { color-scheme: dark; }
 .matrix-logistics-use-mark {
   position: absolute;
   z-index: 2;
-  bottom: 3px;
-  left: 3px;
-  display: grid;
-  place-items: center;
-  width: 12px;
-  height: 12px;
+  bottom: 0;
+  left: 0;
+  width: 8px;
+  height: 8px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
-  background: transparent;
-}
-
-.matrix-logistics-use-mark::before {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
   background: var(--logistics-use-color);
-  box-shadow: 0 0 5px color-mix(in srgb, var(--logistics-use-color) 60%, transparent);
-  content: '';
+  clip-path: polygon(0 0, 100% 100%, 0 100%);
+  cursor: help;
 }
 
 .matrix-logistics-use-mark.today { --logistics-use-color: #ef5651; }
 .matrix-logistics-use-mark.yesterday { --logistics-use-color: #f1a64a; }
 
-.matrix-logistics-use-mark:hover::before,
-.matrix-logistics-use-mark:focus-visible::before {
-  transform: scale(1.2);
+.matrix-logistics-use-mark:hover,
+.matrix-logistics-use-mark:focus-visible {
+  filter: brightness(1.2);
 }
 
 .matrix-logistics-use-tooltip {
@@ -2342,6 +2332,7 @@ input[type="time"] { color-scheme: dark; }
 }
 
 .matrix-row .matrix-value {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
