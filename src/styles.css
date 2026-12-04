@@ -2150,12 +2150,13 @@ input[type="time"] { color-scheme: dark; }
 .matrix-logistics-use-mark {
   position: absolute;
   z-index: 2;
-  bottom: 1px;
-  left: 1px;
-  width: 6px;
-  height: 6px;
+  bottom: 0;
+  left: 0;
+  width: 8px;
+  height: 8px;
   padding: 0;
   border: 0;
+  border-bottom-left-radius: 5px;
   background: var(--logistics-use-color);
   clip-path: polygon(0 0, 100% 100%, 0 100%);
   cursor: help;
