@@ -3030,12 +3030,14 @@ SET search_path = public, pg_temp
 AS $$
 DECLARE
   current_value NUMERIC(14,2);
+  current_extracted NUMERIC(14,2);
 BEGIN
-  IF p_monto IS NULL OR p_monto <= 0 THEN
-    RAISE EXCEPTION 'El monto a extraer debe ser mayor que cero';
+  IF p_monto IS NULL OR p_monto = 0 THEN
+    RAISE EXCEPTION 'El monto a extraer no puede ser cero';
   END IF;
 
-  SELECT balance.valor INTO current_value
+  SELECT balance.valor, balance.extraido_quincena
+  INTO current_value, current_extracted
   FROM public.valores_sueldo_compartidos AS balance
   WHERE balance.cuenta_sueldo_id = p_cuenta_sueldo_id
   FOR UPDATE;
@@ -3043,8 +3045,11 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'No existe un saldo para esta cuenta sueldo';
   END IF;
-  IF p_monto > current_value THEN
+  IF p_monto > 0 AND p_monto > current_value THEN
     RAISE EXCEPTION 'El monto supera el saldo pendiente de cobrar';
+  END IF;
+  IF p_monto < 0 AND current_extracted + p_monto < 0 THEN
+    RAISE EXCEPTION 'El monto supera lo cobrado';
   END IF;
 
   RETURN QUERY

@@ -1533,8 +1533,8 @@ export async function saveSalaryAccountAssignment(id, {
 
 export async function extractSalary(valueLinkId, value) {
   requireSupabase()
-  const amount = roundAmountToCents(requireNonNegativeAmount(value))
-  if (amount <= 0) throw new Error('El monto a extraer debe ser mayor que cero')
+  const amount = roundAmountToCents(requireFiniteAmount(value))
+  if (amount === 0) throw new Error('El monto a extraer no puede ser cero')
   const { data, error } = await supabase.rpc('extract_salary', {
     p_cuenta_sueldo_id: valueLinkId,
     p_monto: amount,

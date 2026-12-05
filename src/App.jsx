@@ -1617,10 +1617,13 @@ function SalaryAccountsPanel({ rows, onSaved, setToast }) {
       ? null
       : Math.round((parsedAmount + Number.EPSILON) * 100) / 100
     const currentValue = Number(withdrawal.valor || 0)
-    if (amount == null || amount <= 0 || amount > currentValue) {
+    const currentExtracted = Number(withdrawal.extraido_quincena || 0)
+    if (amount == null || amount === 0 || amount > currentValue || amount < -currentExtracted) {
       setToast(amount > currentValue
         ? 'El monto supera el monto por cobrar'
-        : 'Ingresá un monto válido para extraer')
+        : amount < -currentExtracted
+          ? 'El monto supera lo cobrado'
+          : 'Ingresá un monto válido para extraer')
       return
     }
     setWithdrawing(true)
@@ -1708,7 +1711,7 @@ function SalaryAccountsPanel({ rows, onSaved, setToast }) {
                     placeholder="0"
                     onBlur={event => saveValue(row, event)}
                   /></span>
-                  <button type="button" className="salary-withdraw-button" aria-label={`Extraer sueldo de ${holderName}`} title="Extraer sueldo" disabled={toCollect <= 0} onClick={() => {
+                  <button type="button" className="salary-withdraw-button" aria-label={`Extraer sueldo de ${holderName}`} title="Extraer sueldo" disabled={toCollect <= 0 && collected <= 0} onClick={() => {
                     setWithdrawal(row)
                     setWithdrawalAmount('')
                   }}><Banknote size={16} /></button>
@@ -1733,7 +1736,7 @@ function SalaryAccountsPanel({ rows, onSaved, setToast }) {
     {withdrawal && createPortal(<div className="salary-withdraw-overlay" onMouseDown={event => { if (event.target === event.currentTarget && !withdrawing) setWithdrawal(null) }}>
       <form className="salary-withdraw-modal" role="dialog" aria-modal="true" aria-labelledby="salary-withdraw-title" onSubmit={submitWithdrawal}>
         <header><div><h2 id="salary-withdraw-title">Extraer sueldo</h2><p>{withdrawal.cuentas_sueldo?.titulares_sueldo?.nombre || 'Titular'} · Por cobrar {money.format(Number(withdrawal.valor || 0))}</p></div><button type="button" className="modal-close" aria-label="Cerrar" onClick={() => setWithdrawal(null)} disabled={withdrawing}><X size={17} /></button></header>
-        <label><span>Monto a extraer</span><input autoFocus type="text" inputMode="decimal" value={withdrawalAmount} onChange={event => setWithdrawalAmount(event.target.value)} placeholder="0" disabled={withdrawing} /></label>
+        <label><span>Monto a extraer</span><input autoFocus type="text" inputMode="text" value={withdrawalAmount} onChange={event => setWithdrawalAmount(event.target.value)} placeholder="0" disabled={withdrawing} /></label>
         <footer><button type="button" className="secondary-button" onClick={() => setWithdrawal(null)} disabled={withdrawing}>Cancelar</button><button type="submit" className="primary-button" disabled={withdrawing}>{withdrawing ? 'Procesando…' : 'Confirmar extracción'}</button></footer>
       </form>
     </div>, document.body)}
