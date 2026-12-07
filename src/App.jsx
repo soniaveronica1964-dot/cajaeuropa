@@ -1575,11 +1575,21 @@ function SalaryAccountsPanel({ rows, onSaved, setToast }) {
   const [withdrawalAmount, setWithdrawalAmount] = useState('')
   const [withdrawing, setWithdrawing] = useState(false)
   const [resetting, setResetting] = useState(false)
-  const salaryToCollect = rows.reduce((total, row) => total + Number(row.valor || 0), 0)
+  const salaryAccountAmounts = rows.map(row => {
+    const target = Number(row.cuentas_sueldo?.meta || 0)
+    const collected = Number(row.extraido_quincena || 0)
+    const balance = Number(row.valor || 0)
+    const toCollect = Math.min(Math.max(balance, 0), Math.max(target - collected, 0))
+    return { row, target, collected, balance, toCollect }
+  })
+  const salaryToCollect = salaryAccountAmounts.reduce((total, account) => total + account.toCollect, 0)
+  const salarySurplus = salaryAccountAmounts.reduce((total, account) => (
+    total + Math.max(account.balance, 0) - account.toCollect
+  ), 0)
   const extractedTotal = rows.reduce((total, row) => total + Number(row.extraido_quincena || 0), 0)
   const salaryTarget = rows.reduce((total, row) => total + Number(row.cuentas_sueldo?.meta || 0), 0)
   const salaryPending = Math.max(salaryTarget - extractedTotal - salaryToCollect, 0)
-  const salaryProgress = salaryTarget ? (extractedTotal + salaryToCollect) / salaryTarget * 100 : 0
+  const salaryProgress = salaryTarget ? Math.min((extractedTotal + salaryToCollect) / salaryTarget * 100, 100) : 0
 
   const unlockPanel = event => {
     event.preventDefault()
@@ -1682,12 +1692,9 @@ function SalaryAccountsPanel({ rows, onSaved, setToast }) {
       : <>
         {rows.length
           ? <div className="salary-account-columns">
-            {rows.map(row => {
+            {salaryAccountAmounts.map(({ row, target, collected, balance, toCollect }) => {
               const account = row.cuentas_sueldo
               const holderName = account?.titulares_sueldo?.nombre || 'Titular'
-              const target = Number(account?.meta || 0)
-              const toCollect = Number(row.valor || 0)
-              const collected = Number(row.extraido_quincena || 0)
               const pending = Math.max(target - collected - toCollect, 0)
               return <article className="salary-account-column" key={row.id}>
                 <h3>{holderName}</h3>
@@ -1703,15 +1710,15 @@ function SalaryAccountsPanel({ rows, onSaved, setToast }) {
                 </div>
                 <label className="salary-account-value">
                   <span className="salary-account-input"><b>$</b><input
-                    key={`${row.id}-${toCollect}`}
+                    key={`${row.id}-${balance}`}
                     type="text"
                     inputMode="decimal"
                     aria-label={`Monto por cobrar de ${holderName}`}
-                    defaultValue={toCollect ? numberCompact.format(toCollect) : ''}
+                    defaultValue={balance ? numberCompact.format(balance) : ''}
                     placeholder="0"
                     onBlur={event => saveValue(row, event)}
                   /></span>
-                  <button type="button" className="salary-withdraw-button" aria-label={`Extraer sueldo de ${holderName}`} title="Extraer sueldo" disabled={toCollect <= 0 && collected <= 0} onClick={() => {
+                  <button type="button" className="salary-withdraw-button" aria-label={`Extraer sueldo de ${holderName}`} title="Extraer sueldo" disabled={balance <= 0 && collected <= 0} onClick={() => {
                     setWithdrawal(row)
                     setWithdrawalAmount('')
                   }}><Banknote size={16} /></button>
@@ -1725,6 +1732,7 @@ function SalaryAccountsPanel({ rows, onSaved, setToast }) {
             <span>Meta <b>{money.format(salaryTarget)}</b></span>
             <span>Cobrado <b>{money.format(extractedTotal)}</b></span>
             <span>Por cobrar <b>{money.format(salaryToCollect)}</b></span>
+            <span>Sobrante <b>{money.format(salarySurplus)}</b></span>
             <span>Pendiente <b>{money.format(salaryPending)}</b></span>
             <span className="salary-account-progress">{numberCompact.format(salaryProgress)}%</span>
           </div>
