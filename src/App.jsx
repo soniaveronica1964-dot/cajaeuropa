@@ -351,7 +351,7 @@ function calculateCashDiscrepancy({ shiftId, shiftBoxId, cashDifference, counted
     + rounding
     + bonusImpact
     + transferImpact
-    + sumMovementAmounts(expenses)
+    + signedExpenseImpact(expenses)
     + sumMovementAmounts(taCharges)
     + savingsImpact
     - sumMovementAmounts(tips)
@@ -6535,7 +6535,7 @@ function LiveSettings({ data, selectedBoxId, setToast, onSaved, onCloseBox }) {
               await persistUpdate(() => updateExpenseType(target.id, { name: value, inverted: expense.inverted }), 'Tipo de gasto actualizado en Supabase')
             }} placeholder="Nombre del gasto" />
             <label className="toggle-cell expense-invert-toggle">
-              <span>Invierte el signo</span>
+              <span>{expense.inverted ? 'Entrada' : 'Gasto'}</span>
               <input type="checkbox" checked={expense.inverted} onChange={async () => {
                 setDraft((current) => ({ ...current, expenses: current.expenses.map((item, itemIndex) => itemIndex === index ? { ...item, inverted: !item.inverted } : item) }))
                 const target = data.expenseTypes.find(item => item.id === expense.id)
