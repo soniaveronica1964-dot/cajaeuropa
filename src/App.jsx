@@ -168,6 +168,7 @@ import {
 import {
   DATABASE_SAVE_EVENT,
   getPendingDatabaseWrites,
+  trackPendingDatabaseWrite,
   waitForPendingDatabaseWrites,
 } from './lib/supabase'
 import SnapshotReport from './SnapshotReport'
@@ -1310,7 +1311,7 @@ function Dashboard({ data, accentColor, isLightTheme, openGoal, setOpenGoal, set
     </section>
     <div className={`dashboard-grid ${sidePanel ? 'side-panel-open' : ''} ${sidePanel === 'tasks' ? 'tasks-panel-open' : ''}`}>
       <div className="dashboard-main">
-        <div className="top-panels"><Publicity rows={data.advertising} boxes={data.boxes} setToast={setToast} onSaved={onSaved} /><BonusList key={data.shift.id} shiftId={data.shift.id} shift={data.shift} rows={data.bonuses} onSaved={onSaved} onCreated={onBonusCreated} setToast={setToast} /><ChipSummary chips={data.chips} setToast={setToast} onChipFinalSaved={onChipFinalSaved} onChipFinalPreview={updateChipFinalDraft} /></div>
+        <div className="top-panels"><Publicity rows={data.advertising} boxes={data.boxes} setToast={setToast} /><BonusList key={data.shift.id} shiftId={data.shift.id} shift={data.shift} rows={data.bonuses} onSaved={onSaved} onCreated={onBonusCreated} setToast={setToast} /><ChipSummary chips={data.chips} setToast={setToast} onChipFinalSaved={onChipFinalSaved} onChipFinalPreview={updateChipFinalDraft} /></div>
         <AccountMatrix accounts={accounts} holders={accountHolders} wallets={accountWallets} logisticsRows={data.logistics || []} boxes={data.boxes || []} activeTurns={data.activeTurns || []} currentBoxId={data.shift.caja_id} accentColor={accentColor} isLightTheme={isLightTheme} setToast={setToast} onSaved={onSaved} onAccountValueDraft={updateAccountValueDraft} />
         <div className="three-panels"><LogisticsCard rows={data.logistics} accountTypes={data.accountTypes} setToast={setToast} onSaved={onSaved} /><StatusCard boxId={data.shift.caja_id} setToast={setToast} /><UsersCard users={data.users} onCreate={onCreateUser} onEdit={onEditUser} /></div>
         <div className="operations-grid">
@@ -2241,25 +2242,57 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
 }
 
 function Metric({ label, value, tone = '' }) { return <div className="metric"><small>{label}</small><strong className={tone}>{value}</strong></div> }
-function Publicity({ rows, boxes, setToast, onSaved }) {
-  const [savingCell, setSavingCell] = useState('')
+function Publicity({ rows, boxes, setToast }) {
   const [hoveredStepperButton, setHoveredStepperButton] = useState('')
   const [countDrafts, setCountDrafts] = useState({})
   const [distributionDrafts, setDistributionDrafts] = useState({})
+  const saveTimers = useRef(new Map())
+  const saveQueues = useRef(new Map())
+  const enqueueSave = (row, update) => {
+    const queueKey = String(row.id)
+    const previous = saveQueues.current.get(queueKey) || Promise.resolve()
+    const save = previous.then(update)
+    let next
+    next = save
+      .catch(() => {})
+      .then(() => {
+        if (saveQueues.current.get(queueKey) === next) saveQueues.current.delete(queueKey)
+      })
+    saveQueues.current.set(queueKey, next)
+    return save
+  }
   useEffect(() => {
     setCountDrafts({})
     setDistributionDrafts({})
   }, [rows])
-  const change = async (row, key, update) => {
-    setSavingCell(key)
-    try {
-      await update()
-      onSaved()
-    } catch (error) {
-      setToast(error.message || 'No se pudo guardar publicidad')
-    } finally {
-      setSavingCell('')
+  useEffect(() => () => {
+    for (const pending of saveTimers.current.values()) {
+      clearTimeout(pending.timer)
+      pending.flush()
     }
+  }, [])
+  const change = (row, key, update) => {
+    const timerKey = `${row.id}:${key}`
+    const previousPending = saveTimers.current.get(timerKey)
+    if (previousPending) {
+      clearTimeout(previousPending.timer)
+      previousPending.resolve()
+    }
+    let resolvePending
+    let rejectPending
+    const pendingWrite = new Promise((resolve, reject) => {
+      resolvePending = resolve
+      rejectPending = reject
+    })
+    trackPendingDatabaseWrite(pendingWrite)
+      .catch(error => setToast(error.message || 'No se pudo guardar publicidad'))
+    const flush = () => {
+      if (saveTimers.current.get(timerKey)?.flush !== flush) return
+      saveTimers.current.delete(timerKey)
+      enqueueSave(row, update).then(resolvePending, rejectPending)
+    }
+    const pending = { timer: setTimeout(flush, 450), flush, resolve: resolvePending }
+    saveTimers.current.set(timerKey, pending)
   }
   const getCount = (row, field) => {
     const key = `${row.id}:${field}`
@@ -2274,6 +2307,13 @@ function Publicity({ rows, boxes, setToast, onSaved }) {
     const value = Number(rawValue)
     if (!Number.isInteger(value) || value < 0) {
       setToast('Ingresá una cantidad entera igual o mayor a cero')
+      const timerKey = `${row.id}:${key}`
+      const pending = saveTimers.current.get(timerKey)
+      if (pending) {
+        clearTimeout(pending.timer)
+        saveTimers.current.delete(timerKey)
+        pending.resolve()
+      }
       if (key.includes(':box:')) {
         setDistributionDrafts(current => { const next = { ...current }; delete next[key]; return next })
       } else {
@@ -2322,13 +2362,13 @@ function Publicity({ rows, boxes, setToast, onSaved }) {
       const stepper = (field, label, value) => {
         const key = `${row.id}:${field}`
         return <label key={field}><small>{label}</small><span className="publicity-stepper">
-          <button type="button" className={hoveredStepperButton === `${key}:decrease` ? 'is-hovered' : ''} onMouseEnter={() => setHoveredStepperButton(`${key}:decrease`)} onMouseLeave={() => setHoveredStepperButton('')} title={`Disminuir ${label}`} aria-label={`Disminuir ${label} de ${lineName}`} disabled={savingCell === key} onClick={() => {
+          <button type="button" className={hoveredStepperButton === `${key}:decrease` ? 'is-hovered' : ''} onMouseEnter={() => setHoveredStepperButton(`${key}:decrease`)} onMouseLeave={() => setHoveredStepperButton('')} title={`Disminuir ${label}`} aria-label={`Disminuir ${label} de ${lineName}`} onClick={() => {
             const next = Math.max(0, value - 1)
             setCountDrafts(current => ({ ...current, [key]: next }))
             change(row, key, () => updateAdvertisingLine(row.id, field, next))
           }}><ArrowLeft size={11} /></button>
-          <input type="number" min="0" step="1" aria-label={`${label} de ${lineName}`} value={countDrafts[key] ?? value} disabled={savingCell === key} onChange={event => setCountDrafts(current => ({ ...current, [key]: event.target.value }))} onBlur={event => commitNumber(row, key, event.currentTarget.value, next => updateAdvertisingLine(row.id, field, next))} onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }} />
-          <button type="button" className={hoveredStepperButton === `${key}:increase` ? 'is-hovered' : ''} onMouseEnter={() => setHoveredStepperButton(`${key}:increase`)} onMouseLeave={() => setHoveredStepperButton('')} title={`Aumentar ${label}`} aria-label={`Aumentar ${label} de ${lineName}`} disabled={savingCell === key} onClick={() => {
+          <input type="number" min="0" step="1" aria-label={`${label} de ${lineName}`} value={countDrafts[key] ?? value} onChange={event => setCountDrafts(current => ({ ...current, [key]: event.target.value }))} onBlur={event => commitNumber(row, key, event.currentTarget.value, next => updateAdvertisingLine(row.id, field, next))} onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }} />
+          <button type="button" className={hoveredStepperButton === `${key}:increase` ? 'is-hovered' : ''} onMouseEnter={() => setHoveredStepperButton(`${key}:increase`)} onMouseLeave={() => setHoveredStepperButton('')} title={`Aumentar ${label}`} aria-label={`Aumentar ${label} de ${lineName}`} onClick={() => {
             const next = value + 1
             setCountDrafts(current => ({ ...current, [key]: next }))
             change(row, key, () => updateAdvertisingLine(row.id, field, next))
@@ -2346,13 +2386,13 @@ function Publicity({ rows, boxes, setToast, onSaved }) {
           const value = getDistribution(row, box.id)
           const key = `${row.id}:box:${box.id}`
           return <label key={box.id}><small>{box.nombre}</small><span className="publicity-stepper">
-            <button type="button" className={hoveredStepperButton === `${key}:decrease` ? 'is-hovered' : ''} onMouseEnter={() => setHoveredStepperButton(`${key}:decrease`)} onMouseLeave={() => setHoveredStepperButton('')} title={`Disminuir derivados de ${box.nombre}`} aria-label={`Disminuir derivados de ${box.nombre} en ${lineName}`} disabled={savingCell === key} onClick={() => {
+            <button type="button" className={hoveredStepperButton === `${key}:decrease` ? 'is-hovered' : ''} onMouseEnter={() => setHoveredStepperButton(`${key}:decrease`)} onMouseLeave={() => setHoveredStepperButton('')} title={`Disminuir derivados de ${box.nombre}`} aria-label={`Disminuir derivados de ${box.nombre} en ${lineName}`} onClick={() => {
               const next = Math.max(0, value - 1)
               setDistributionDrafts(current => ({ ...current, [key]: next }))
               change(row, key, () => updateAdvertisingDistribution(row.id, box.id, next))
             }}><ArrowLeft size={11} /></button>
-            <input type="number" min="0" step="1" aria-label={`Derivados de ${box.nombre} en ${lineName}`} value={distributionDrafts[key] ?? value} disabled={savingCell === key} onChange={event => setDistributionDrafts(current => ({ ...current, [key]: event.target.value }))} onBlur={event => commitNumber(row, key, event.currentTarget.value, next => updateAdvertisingDistribution(row.id, box.id, next))} onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }} />
-            <button type="button" className={hoveredStepperButton === `${key}:increase` ? 'is-hovered' : ''} onMouseEnter={() => setHoveredStepperButton(`${key}:increase`)} onMouseLeave={() => setHoveredStepperButton('')} title={`Aumentar derivados de ${box.nombre}`} aria-label={`Aumentar derivados de ${box.nombre} en ${lineName}`} disabled={savingCell === key} onClick={() => {
+            <input type="number" min="0" step="1" aria-label={`Derivados de ${box.nombre} en ${lineName}`} value={distributionDrafts[key] ?? value} onChange={event => setDistributionDrafts(current => ({ ...current, [key]: event.target.value }))} onBlur={event => commitNumber(row, key, event.currentTarget.value, next => updateAdvertisingDistribution(row.id, box.id, next))} onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }} />
+            <button type="button" className={hoveredStepperButton === `${key}:increase` ? 'is-hovered' : ''} onMouseEnter={() => setHoveredStepperButton(`${key}:increase`)} onMouseLeave={() => setHoveredStepperButton('')} title={`Aumentar derivados de ${box.nombre}`} aria-label={`Aumentar derivados de ${box.nombre} en ${lineName}`} onClick={() => {
               const next = value + 1
               setDistributionDrafts(current => ({ ...current, [key]: next }))
               change(row, key, () => updateAdvertisingDistribution(row.id, box.id, next))
@@ -5466,7 +5506,7 @@ function CloseAndStartShiftModal({ data, boxId, pendingDatabaseWrites, onPrepare
     <form className="modal shift-close-modal" role="dialog" aria-modal="true" aria-labelledby="close-shift-title" onSubmit={submit}>
       <header className="shift-close-header">
         <span className="shift-close-icon"><ArrowRight size={20} /></span>
-        <div><h2 id="close-shift-title">¿Cerrar caja y abrir el siguiente turno?</h2><p>El turno actual quedará guardado en el historial y el nuevo heredará los saldos, fichas, notas y logística. Las tareas activas se crearán nuevamente, sin completar y sin sus montos ni notas.</p></div>
+        <div><h2 id="close-shift-title">¿Cerrar caja y abrir el siguiente turno?</h2><p>El turno actual quedará guardado en el historial y el nuevo heredará los saldos, fichas, notas y logística. La publicidad se hereda de noche a mañana y de mañana a tarde; de tarde a noche comienza en cero. Las tareas activas se crearán nuevamente, sin completar y sin sus montos ni notas.</p></div>
         <button type="button" className="modal-close" title="Cancelar" aria-label="Cancelar" onClick={onClose} disabled={closing}><X size={17} /></button>
       </header>
       {scheduleError

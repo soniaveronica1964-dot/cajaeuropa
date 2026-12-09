@@ -2552,20 +2552,42 @@ export async function closeAndStartNextShift({ shiftId, dayId, finalAmount, star
   const closingAmount = requireNonNegativeAmount(finalAmount)
   const { data: previousShift, error: shiftError } = await supabase
     .from('turnos')
-    .select('id, caja_id, abierto')
+    .select('id, caja_id, abierto, dia_turno_id')
     .eq('id', shiftId)
     .single()
   if (shiftError) throw shiftError
   if (!previousShift.abierto) throw new Error('El turno seleccionado ya está cerrado')
 
-  const { data: nextDay, error: nextDayError } = await supabase
-    .from('dias_turno')
-    .select('id, tipos_turno!inner(caja_id)')
-    .eq('id', dayId)
-    .single()
-  if (nextDayError) throw nextDayError
+  const [previousDayResult, nextDayResult] = await Promise.all([
+    supabase.from('dias_turno')
+      .select('id, tipos_turno!inner(nombre)')
+      .eq('id', previousShift.dia_turno_id)
+      .single(),
+    supabase.from('dias_turno')
+      .select('id, tipos_turno!inner(caja_id, nombre)')
+      .eq('id', dayId)
+      .single(),
+  ])
+  if (previousDayResult.error) throw previousDayResult.error
+  if (nextDayResult.error) throw nextDayResult.error
+  const previousDay = previousDayResult.data
+  const nextDay = nextDayResult.data
   if (String(nextDay.tipos_turno?.caja_id) !== String(previousShift.caja_id)) {
     throw new Error('El siguiente turno configurado no pertenece a esta caja')
+  }
+  const inheritAdvertising = shouldInheritAdvertising(
+    advertisingPeriod(previousDay.tipos_turno?.nombre),
+    advertisingPeriod(nextDay.tipos_turno?.nombre),
+  )
+  let previousAdvertisingLines = []
+  if (inheritAdvertising) {
+    const { data, error } = await supabase
+      .from('lineas_publicidad')
+      .select('total_llegados, nuevos, repetidos, sin_respuesta, total_derivados, lineas_publicidad_x_caja(caja_id, num_derivado), publicidad!inner(turno_id)')
+      .eq('publicidad.turno_id', shiftId)
+      .order('id', { ascending: true })
+    if (error) throw error
+    previousAdvertisingLines = data || []
   }
 
   const [accountsResult, chipsResult, notesResult, logisticsResult] = await Promise.all([
@@ -2623,7 +2645,44 @@ export async function closeAndStartNextShift({ shiftId, dayId, finalAmount, star
     await ensureShiftAccounts(newShift.id, newShift.caja_id)
     await ensureShiftSalaryAccounts(newShift.id)
     await ensureShiftTasks(newShift.id, newShift.caja_id)
-    await ensureAdvertisingLines(newShift.id)
+    await ensureAdvertisingLines(newShift.id, Math.max(2, previousAdvertisingLines.length))
+    if (inheritAdvertising && previousAdvertisingLines.length) {
+      const { data: nextAdvertisingLines, error: nextAdvertisingError } = await supabase
+        .from('lineas_publicidad')
+        .select('id, publicidad!inner(turno_id)')
+        .eq('publicidad.turno_id', newShift.id)
+        .order('id', { ascending: true })
+      if (nextAdvertisingError) throw nextAdvertisingError
+
+      const lineUpdates = await Promise.all(previousAdvertisingLines.map((line, index) => {
+        const nextLine = nextAdvertisingLines?.[index]
+        if (!nextLine) throw new Error('No se pudieron preparar las líneas de publicidad del nuevo turno')
+        return supabase.from('lineas_publicidad').update({
+          total_llegados: line.total_llegados,
+          nuevos: line.nuevos,
+          repetidos: line.repetidos,
+          sin_respuesta: line.sin_respuesta,
+          total_derivados: line.total_derivados,
+        }).eq('id', nextLine.id)
+      }))
+      const lineUpdateError = lineUpdates.find(result => result.error)?.error
+      if (lineUpdateError) throw lineUpdateError
+
+      const inheritedDistributions = previousAdvertisingLines.flatMap((line, index) => (
+        (line.lineas_publicidad_x_caja || []).map(distribution => ({
+          caja_id: distribution.caja_id,
+          linea_publicidad_id: nextAdvertisingLines[index].id,
+          num_derivado: distribution.num_derivado,
+        }))
+      ))
+      if (inheritedDistributions.length) {
+        const { error } = await supabase.from('lineas_publicidad_x_caja').upsert(
+          inheritedDistributions,
+          { onConflict: 'caja_id,linea_publicidad_id' },
+        )
+        if (error) throw error
+      }
+    }
     await ensureShiftChips(newShift.id, newShift.caja_id)
     const { error: syncSharedError } = await supabase.rpc('sync_shared_account_values_for_shift', {
       p_turno_id: newShift.id,
@@ -3390,7 +3449,23 @@ export async function setUserBlocked(userId, blocked) {
   if (error) throw error
 }
 
-async function ensureAdvertisingLines(shiftId) {
+function advertisingPeriod(name) {
+  const normalized = String(name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+  if (normalized.includes('noche')) return 'night'
+  if (normalized.includes('manana')) return 'morning'
+  if (normalized.includes('tarde')) return 'afternoon'
+  return null
+}
+
+function shouldInheritAdvertising(previousPeriod, nextPeriod) {
+  return (previousPeriod === 'night' && nextPeriod === 'morning')
+    || (previousPeriod === 'morning' && nextPeriod === 'afternoon')
+}
+
+async function ensureAdvertisingLines(shiftId, minimumLines = 2) {
   const advertising = await findOrCreate('publicidad', { turno_id: shiftId }, { turno_id: shiftId })
   const { data: lines, error } = await supabase
     .from('lineas_publicidad')
@@ -3399,7 +3474,7 @@ async function ensureAdvertisingLines(shiftId) {
     .order('id', { ascending: true })
   if (error) throw error
 
-  const missingLines = Math.max(0, 2 - (lines || []).length)
+  const missingLines = Math.max(0, minimumLines - (lines || []).length)
   if (!missingLines) return
 
   const { error: insertError } = await supabase.from('lineas_publicidad').insert(

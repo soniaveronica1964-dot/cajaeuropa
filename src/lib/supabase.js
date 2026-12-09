@@ -16,6 +16,32 @@ function publishSaveStatus(detail) {
   }))
 }
 
+function beginPendingWrite() {
+  if (settleTimer) {
+    clearTimeout(settleTimer)
+    settleTimer = null
+  } else if (pendingWrites === 0) {
+    failedWrite = false
+  }
+  if (pendingWrites === 0) publishSaveStatus({ status: 'saving', source: 'request' })
+  pendingWrites += 1
+}
+
+function finishPendingWrite(succeeded) {
+  if (!succeeded) failedWrite = true
+  pendingWrites -= 1
+  if (pendingWrites === 0) {
+    settleTimer = setTimeout(() => {
+      settleTimer = null
+      if (failedWrite) {
+        publishSaveStatus({ status: 'error' })
+        return
+      }
+      publishSaveStatus({ status: 'saved', savedAt: new Date().toISOString() })
+    }, 120)
+  }
+}
+
 async function trackedFetch(input, init) {
   const requestUrl = input instanceof URL ? input.href : typeof input === 'string' ? input : input.url
   const method = String(init?.method || input?.method || 'GET').toUpperCase()
@@ -30,14 +56,7 @@ async function trackedFetch(input, init) {
 
   if (!tracksWrite) return globalThis.fetch(input, init)
 
-  if (settleTimer) {
-    clearTimeout(settleTimer)
-    settleTimer = null
-  } else if (pendingWrites === 0) {
-    failedWrite = false
-  }
-  if (pendingWrites === 0) publishSaveStatus({ status: 'saving', source: 'request' })
-  pendingWrites += 1
+  beginPendingWrite()
 
   let succeeded = false
   try {
@@ -45,18 +64,7 @@ async function trackedFetch(input, init) {
     succeeded = response.ok
     return response
   } finally {
-    if (!succeeded) failedWrite = true
-    pendingWrites -= 1
-    if (pendingWrites === 0) {
-      settleTimer = setTimeout(() => {
-        settleTimer = null
-        if (failedWrite) {
-          publishSaveStatus({ status: 'error' })
-          return
-        }
-        publishSaveStatus({ status: 'saved', savedAt: new Date().toISOString() })
-      }, 120)
-    }
+    finishPendingWrite(succeeded)
   }
 }
 
@@ -66,6 +74,20 @@ export const supabase = supabaseUrl && supabaseAnonKey
 
 export function getPendingDatabaseWrites() {
   return pendingWrites
+}
+
+export function trackPendingDatabaseWrite(promise) {
+  beginPendingWrite()
+  return Promise.resolve(promise).then(
+    result => {
+      finishPendingWrite(true)
+      return result
+    },
+    error => {
+      finishPendingWrite(false)
+      throw error
+    },
+  )
 }
 
 export function waitForPendingDatabaseWrites() {
