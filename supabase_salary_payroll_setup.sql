@@ -39,7 +39,7 @@ BEGIN
 
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
-    WHERE conname = 'chk_cuentas_sueldo_asignacion'
+    WHERE conname = 'chk_cuentas_sueldo_asignacion'     
       AND conrelid = 'public.cuentas_sueldo'::regclass
   ) THEN
     ALTER TABLE public.cuentas_sueldo
