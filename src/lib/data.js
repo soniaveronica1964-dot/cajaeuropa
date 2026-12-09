@@ -1577,7 +1577,7 @@ export async function updateSalaryAccountValue(valueLinkId, value) {
 
 async function resolveSalaryAccountForShift(shiftId) {
   const { data: shift, error: shiftError } = await supabase.from('turnos')
-    .select('id, caja_id, dia_turno_id, dias_turno(dia_semana, tipo_turno_id)')
+    .select('id, caja_id, dia_turno_id, dias_turno(dia_semana, hora_inicio, tipo_turno_id)')
     .eq('id', shiftId)
     .single()
   if (shiftError) throw shiftError
