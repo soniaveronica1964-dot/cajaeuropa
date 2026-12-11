@@ -13,6 +13,10 @@ npm run dev
 
 La aplicación funciona con datos demo sin configuración adicional. Para conectar Supabase, copiá `.env.example` como `.env.local` y completá `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. En Vercel también se admiten opcionalmente `CAJACELTA_VITE_PUBLIC_SUPABASE_URL` y `CAJACELTA_VITE_PUBLIC_SUPABASE_ANON_KEY`; si están definidas las variables estándar, estas tienen prioridad.
 
+### Actualización automática de bonos y fichas
+
+Caja escucha los cambios de bonos y fichas del turno abierto mediante Supabase Realtime y vuelve a consultar únicamente esos datos. Para habilitarlo en cada proyecto Supabase, ejecutá `supabase_realtime_sync.sql` desde SQL Editor. Las políticas RLS también deben permitir que el rol de la aplicación lea las tablas `bonos`, `fichas` y `lineas_bonos`; el script habilita la publicación Realtime, pero no cambia permisos.
+
 ### Instalación de Supabase desde cero
 
 En un proyecto Supabase nuevo, ejecutá `supabase_install.sql` completo desde `Supabase → SQL Editor`. El archivo instala el esquema, las funciones, triggers, políticas RLS y el catálogo de colores base que están versionados en este repositorio. Ejecutalo solo una vez y únicamente en una base nueva: no lo ejecutes sobre Caja Europa ni sobre otra base que ya tenga tablas.

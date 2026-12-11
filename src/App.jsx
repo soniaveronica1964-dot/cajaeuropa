@@ -164,10 +164,13 @@ import {
   updateShiftTask,
   updateShiftTaskDefinition,
   saveSalaryAccountAssignment,
+  loadShiftBonusId,
+  loadShiftRealtimeData,
 } from './lib/data'
 import {
   DATABASE_SAVE_EVENT,
   getPendingDatabaseWrites,
+  supabase,
   trackPendingDatabaseWrite,
   waitForPendingDatabaseWrites,
 } from './lib/supabase'
@@ -508,6 +511,115 @@ function App() {
     })
     return () => { cancelled = true }
   }, [])
+
+  useEffect(() => {
+    const activeShift = appData?.shift
+    if (!supabase || !activeShift?.abierto || activeShift.id == null) return undefined
+
+    const shiftId = activeShift.id
+    let cancelled = false
+    let channel
+    let refreshTimer = null
+    let refreshing = false
+    let refreshQueued = false
+    let connectionErrorReported = false
+    const pendingTables = new Set()
+
+    const flushRefresh = async () => {
+      refreshTimer = null
+      if (cancelled) return
+      if (refreshing) {
+        refreshQueued = true
+        return
+      }
+
+      const changedTables = [...pendingTables]
+      pendingTables.clear()
+      if (!changedTables.length) return
+
+      refreshing = true
+      try {
+        const freshData = await loadShiftRealtimeData(shiftId, changedTables)
+        if (!cancelled) {
+          setAppData(current => (
+            current && String(current.shift?.id) === String(shiftId)
+              ? { ...current, ...freshData }
+              : current
+          ))
+        }
+      } catch (error) {
+        if (!cancelled) {
+          console.error('No se pudieron actualizar bonos o fichas en tiempo real:', error)
+          setToast('No se pudieron actualizar bonos o fichas en tiempo real')
+        }
+      } finally {
+        refreshing = false
+        if (!cancelled && (refreshQueued || pendingTables.size)) {
+          refreshQueued = false
+          scheduleRefresh()
+        }
+      }
+    }
+
+    const scheduleRefresh = (table) => {
+      if (table) pendingTables.add(table)
+      if (refreshTimer) clearTimeout(refreshTimer)
+      refreshTimer = setTimeout(() => { void flushRefresh() }, 350)
+    }
+
+    const startSubscription = async () => {
+      const bonusId = await loadShiftBonusId(shiftId)
+      if (cancelled) return
+
+      let nextChannel = supabase
+        .channel(`active-shift-sync-${shiftId}`)
+        .on('postgres_changes', {
+          event: '*',
+          schema: 'public',
+          table: 'fichas',
+          filter: `turno_id=eq.${shiftId}`,
+        }, () => scheduleRefresh('fichas'))
+        .on('postgres_changes', {
+          event: '*',
+          schema: 'public',
+          table: 'bonos',
+          filter: `turno_id=eq.${shiftId}`,
+        }, () => scheduleRefresh('bonos'))
+
+      if (bonusId != null) {
+        nextChannel = nextChannel.on('postgres_changes', {
+          event: '*',
+          schema: 'public',
+          table: 'lineas_bonos',
+          filter: `bono_id=eq.${bonusId}`,
+        }, () => scheduleRefresh('bonos'))
+      }
+
+      channel = nextChannel.subscribe((status, error) => {
+        if (status === 'SUBSCRIBED') {
+          connectionErrorReported = false
+          scheduleRefresh('bonos')
+          scheduleRefresh('fichas')
+        } else if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') && !connectionErrorReported) {
+          connectionErrorReported = true
+          console.error(`Error de suscripción Realtime para el turno ${shiftId}:`, error)
+          setToast('No se pudo conectar la actualización automática de bonos y fichas')
+        }
+      })
+    }
+
+    startSubscription().catch(error => {
+      if (cancelled) return
+      console.error(`No se pudo iniciar Realtime para el turno ${shiftId}:`, error)
+      setToast('No se pudo iniciar la actualización automática de bonos y fichas')
+    })
+
+    return () => {
+      cancelled = true
+      if (refreshTimer) clearTimeout(refreshTimer)
+      if (channel) void supabase.removeChannel(channel)
+    }
+  }, [appData?.shift?.id, appData?.shift?.abierto])
 
   useEffect(() => {
     if (!toast) return undefined

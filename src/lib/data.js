@@ -47,6 +47,22 @@ async function queryAll(table, columns, configure = () => {}) {
   }
 }
 
+function loadBonusLinesForShift(shiftId) {
+  return query(
+    'lineas_bonos',
+    'id, bono_id, valor, recuperado, es_publicidad, notas, fecha_hora_creacion, bonos!inner(turno_id)',
+    request => request.eq('bonos.turno_id', shiftId).order('fecha_hora_creacion', { ascending: false }),
+  )
+}
+
+function loadChipsForShift(shiftId) {
+  return query(
+    'fichas',
+    'id, fichas_inicial, fichas_final, plataforma_id, plataformas(nombre), cargas_fichas(valor, fecha_hora_creacion)',
+    request => request.eq('turno_id', shiftId).order('id', { ascending: true }),
+  )
+}
+
 async function queryBoxScopedEntities(table, columns, linkTable, entityColumn, boxId, configure) {
   let linkedIds = null
   if (boxId != null) {
@@ -164,13 +180,13 @@ export async function loadCurrentShiftData(boxId = null, shiftId = null) {
   const [accountLinks, advertising, bonuses, tips, expenses, expenseTypes, logistics, goals, chips, holders, wallets, platforms, subplatforms, bonusConditions, bonusTypes, accountTypes, walletTypes, shiftTypes, shiftDays, colors, appConfig, activeTurns, taCharges, foundMoney, shiftNotes, movements] = await Promise.all([
     query('cuentas_x_turno', 'id, cuenta_id, caja_id, valor, valor_actualizado_en, caja_id_actualizado_en, cobros, retiros', request => request.eq('turno_id', shift.id)),
     query('lineas_publicidad', 'id, publicidad_id, total_llegados, nuevos, repetidos, sin_respuesta, total_derivados, lineas_publicidad_x_caja(caja_id, num_derivado), publicidad!inner(turno_id)', request => request.eq('publicidad.turno_id', shift.id).order('id', { ascending: true })),
-    query('lineas_bonos', 'id, bono_id, valor, recuperado, es_publicidad, notas, fecha_hora_creacion, bonos!inner(turno_id)', request => request.eq('bonos.turno_id', shift.id).order('fecha_hora_creacion', { ascending: false })),
+    loadBonusLinesForShift(shift.id),
     query('propinas', 'id, monto, notas, usuario_texto, fecha_hora_creacion', request => request.eq('turno_id', shift.id).order('fecha_hora_creacion', { ascending: false })),
     query('gastos', 'id, tipo_gasto_id, monto, notas, fecha_hora_creacion, tarea_x_turno_id, tipos_gasto(nombre, invertir_signo)', request => request.eq('turno_id', shift.id).order('fecha_hora_creacion', { ascending: false })),
     query('tipos_gasto', 'id, nombre, invertir_signo', request => request.order('id', { ascending: true })),
     query('lineas_logistica', 'id, aclaracion, ultimo_reinicio_cobros, ultimo_reinicio_retiros, ultimo_reinicio_caja, ultimo_reinicio_general, num_orden, is_off, cuenta_x_turno_id, logistica!inner(turno_id)', request => request.eq('logistica.turno_id', shift.id).order('num_orden', { ascending: true }).order('id', { ascending: true })),
     query('subobjetivos_x_turno', 'objetivo_alcanzado_turno, objetivo_final_turno, subobjetivos(fecha, objetivos(nombre, objetivo_alcanzado, objetivo_final))', request => request.eq('turno_id', shift.id)),
-    query('fichas', 'id, fichas_inicial, fichas_final, plataforma_id, plataformas(nombre), cargas_fichas(valor, fecha_hora_creacion)', request => request.eq('turno_id', shift.id).order('id', { ascending: true })),
+    loadChipsForShift(shift.id),
     queryBoxScopedEntities('titulares', 'id, nombre, orden_num, is_off', 'titulares_x_caja', 'titular_id', boxId, request => request.order('orden_num', { ascending: true }).order('id', { ascending: true })),
     queryBoxScopedEntities('billeteras', 'id, nombre, orden_num, is_off, tipo_billetera_id, tipos_billetera(nombre, cobros, retiros)', 'billeteras_x_caja', 'billetera_id', boxId, request => request.order('orden_num', { ascending: true }).order('id', { ascending: true })),
     query('plataformas', 'id, nombre, caja_id, color_id', request => request.order('id', { ascending: true })),
@@ -3544,6 +3560,27 @@ export async function createInitialSetup({ boxName, shiftName = null, startTime 
   await findOrCreate('bonos', { turno_id: shift.id }, { turno_id: shift.id, total_otorgado: 0, total_recuperado: 0, total_publicidad: 0, numero_bonos: 0 })
   await findOrCreate('logistica', { turno_id: shift.id }, { turno_id: shift.id })
   return shift
+}
+
+export async function loadShiftBonusId(shiftId) {
+  const bonuses = await query('bonos', 'id', request => request.eq('turno_id', shiftId).limit(1))
+  return bonuses[0]?.id ?? null
+}
+
+export async function loadShiftRealtimeData(shiftId, changedTables) {
+  requireSupabase()
+  const [bonuses, chips] = await Promise.all([
+    changedTables.includes('bonos')
+      ? loadBonusLinesForShift(shiftId)
+      : Promise.resolve(undefined),
+    changedTables.includes('fichas')
+      ? loadChipsForShift(shiftId)
+      : Promise.resolve(undefined),
+  ])
+  return {
+    ...(bonuses === undefined ? {} : { bonuses }),
+    ...(chips === undefined ? {} : { chips }),
+  }
 }
 
 export async function loadStatistics(from, to, cajaIds = null) {
