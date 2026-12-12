@@ -3062,6 +3062,7 @@ function BonusHistoryContent({ bonuses, shift, onSaved, onDeleted, setToast, edi
       {group.items.length ? group.items.map(bonus => {
         const type = bonusTypeOf(bonus)
         const time = new Date(bonus.fecha_hora_creacion).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
+        const hasNote = Boolean(bonus.notas?.trim())
         return <article className={`bonus-history-item bonus-type-${type}`} key={bonus.id}>
           <div className="bonus-history-main">
             <time>{time}</time>
@@ -3087,10 +3088,9 @@ function BonusHistoryContent({ bonuses, shift, onSaved, onDeleted, setToast, edi
                 disabled={savingId === bonus.id}
               />
               : <b>{moneyWithCents.format(bonus.valor)}</b>}
-            <button type="button" className="icon-button" title="Editar nota" aria-label="Editar nota" onClick={() => { setEditingNoteId(bonus.id); setNoteDraft(bonus.notas || '') }} disabled={savingId === bonus.id}><FileText size={13} /></button>
+            <button type="button" className={`icon-button${hasNote ? ' has-note' : ''}`} title={hasNote ? 'Ver/editar nota' : 'Agregar nota'} aria-label={hasNote ? 'Ver/editar nota' : 'Agregar nota'} onClick={() => { setEditingNoteId(bonus.id); setNoteDraft(bonus.notas || '') }} disabled={savingId === bonus.id}><FileText size={13} /></button>
             <button type="button" className="icon-button" title="Borrar bono" aria-label="Borrar bono" onClick={() => removeBonus(bonus)} disabled={savingId === bonus.id}><Trash2 size={13} /></button>
           </div>
-          {bonus.notas && editingNoteId !== bonus.id && <p className="bonus-history-note">{bonus.notas}</p>}
           {editingNoteId === bonus.id && <div className="bonus-note-editor"><textarea value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} placeholder="Nota del bono" /><button type="button" className="icon-button" title="Guardar nota" onClick={() => saveNote(bonus)} disabled={savingId === bonus.id}><Check size={13} /></button><button type="button" className="icon-button" title="Cancelar edición" onClick={() => setEditingNoteId(null)} disabled={savingId === bonus.id}><X size={13} /></button></div>}
         </article>
       }) : <p className="bonus-history-empty">Sin bonos</p>}
