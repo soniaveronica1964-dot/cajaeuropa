@@ -1911,10 +1911,11 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
   }
   const previousShiftTasks = rows.filter(task => task.origen_tarea_x_turno_id != null)
   const currentTasks = rows.filter(task => task.origen_tarea_x_turno_id == null)
-  const economicTasks = rows.filter(task => task.monto_a_transferir != null && !task.ignorada && !task.eliminada)
-  const economicTotal = economicTasks.reduce((sum, task) => sum + Number(task.monto_a_transferir), 0)
+  const taskAmount = task => Number(task.monto ?? task.monto_a_transferir)
+  const economicTasks = rows.filter(task => (task.monto != null || task.monto_a_transferir != null) && !task.ignorada && !task.eliminada)
+  const economicTotal = economicTasks.reduce((sum, task) => sum + taskAmount(task), 0)
   const economicCompleted = economicTasks.reduce((sum, task) => (
-    sum + (task.completada ? Number(task.monto_a_transferir) : 0)
+    sum + (task.completada ? taskAmount(task) : 0)
   ), 0)
 
   const saveChanges = async (task, changes, message = 'Tarea actualizada') => {
