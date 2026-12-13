@@ -1626,24 +1626,20 @@ export async function updateSalaryAccountValue(valueLinkId, value) {
 
 async function resolveSalaryAccountForShift(shiftId) {
   const { data: shift, error: shiftError } = await supabase.from('turnos')
-    .select('id, caja_id, dia_turno_id, dias_turno(dia_semana, hora_inicio, tipo_turno_id)')
+    .select('id, caja_id, dia_turno_id, dias_turno(tipo_turno_id)')
     .eq('id', shiftId)
     .single()
   if (shiftError) throw shiftError
   const day = shift.dias_turno
   if (!day) return null
 
-  const startsAtMidnight = String(day.hora_inicio || '').slice(0, 5) === '00:00'
-  const franchiseWeekday = startsAtMidnight
-    ? (Number(day.dia_semana) + 5) % 7 + 1
-    : Number(day.dia_semana)
   const [accounts, franchiseRows] = await Promise.all([
     query('cuentas_sueldo', 'id, titular_sueldo_id, modo_asignacion, caja_id, tipo_turno_id, titulares_sueldo!inner(nombre, is_off)', request => request
       .eq('activa', true)
       .eq('titulares_sueldo.is_off', false)),
-    query('cuentas_sueldo_franquero', 'cuenta_sueldo_id, dia_semana, es_franco, dia_turno_id', request => startsAtMidnight
-      ? request.eq('dia_semana', franchiseWeekday)
-      : request.eq('dia_turno_id', shift.dia_turno_id)),
+    query('cuentas_sueldo_franquero', 'cuenta_sueldo_id, es_franco, dia_turno_id', request => (
+      request.eq('dia_turno_id', shift.dia_turno_id)
+    )),
   ])
   const accountById = new Map(accounts.map(account => [String(account.id), account]))
   const franchiseAccount = franchiseRows
