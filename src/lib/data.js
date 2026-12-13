@@ -1187,7 +1187,7 @@ export async function updateTransferMovement(id, { originShiftId, fromBoxId, des
     monto: amount,
   }).eq('id', id).eq('es_ahorro', false).is('tarea_x_turno_id', null).select().maybeSingle()
   if (error) throw error
-  if (!data) throw new Error('No se encontró el movimiento entre cajas')
+  if (!data) throw new Error('No se pudo actualizar: el turno de origen puede estar cerrado o faltan aplicar las políticas de movimientos en Supabase')
   return data
 }
 
@@ -1200,7 +1200,7 @@ export async function deleteTransferMovement(id) {
     .select('id')
     .maybeSingle()
   if (error) throw error
-  if (!data) throw new Error('No se encontró el movimiento entre cajas')
+  if (!data) throw new Error('No se pudo eliminar: el turno de origen puede estar cerrado o faltan aplicar las políticas de movimientos en Supabase')
 }
 
 export async function createChipLoad(chipId, value) {

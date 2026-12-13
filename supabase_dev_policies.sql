@@ -261,19 +261,24 @@ CREATE POLICY dev_update_movimientos_transfer ON public.movimientos
   USING (
     es_ahorro IS FALSE
     AND tarea_x_turno_id IS NULL
-    AND turno_destino_id IS NOT NULL
     AND EXISTS (
       SELECT 1
       FROM public.turnos AS origin_shift
       JOIN public.cuentas_x_turno AS account_links
         ON account_links.turno_id = origin_shift.id
-      JOIN public.turnos AS destination_shift
-        ON destination_shift.id = movimientos.turno_destino_id
       WHERE origin_shift.id = movimientos.turno_id
         AND origin_shift.abierto IS TRUE
         AND account_links.id = movimientos.cuenta_x_turno_id
         AND movimientos.caja_desde_id = origin_shift.caja_id
-        AND destination_shift.caja_id = movimientos.caja_hasta_id
+    )
+    AND (
+      movimientos.turno_destino_id IS NULL
+      OR EXISTS (
+        SELECT 1
+        FROM public.turnos AS destination_shift
+        WHERE destination_shift.id = movimientos.turno_destino_id
+          AND destination_shift.caja_id = movimientos.caja_hasta_id
+      )
     )
   )
   WITH CHECK (
@@ -303,19 +308,24 @@ CREATE POLICY dev_delete_movimientos_transfer ON public.movimientos
   USING (
     es_ahorro IS FALSE
     AND tarea_x_turno_id IS NULL
-    AND turno_destino_id IS NOT NULL
     AND EXISTS (
       SELECT 1
       FROM public.turnos AS origin_shift
       JOIN public.cuentas_x_turno AS account_links
         ON account_links.turno_id = origin_shift.id
-      JOIN public.turnos AS destination_shift
-        ON destination_shift.id = movimientos.turno_destino_id
       WHERE origin_shift.id = movimientos.turno_id
         AND origin_shift.abierto IS TRUE
         AND account_links.id = movimientos.cuenta_x_turno_id
         AND movimientos.caja_desde_id = origin_shift.caja_id
-        AND destination_shift.caja_id = movimientos.caja_hasta_id
+    )
+    AND (
+      movimientos.turno_destino_id IS NULL
+      OR EXISTS (
+        SELECT 1
+        FROM public.turnos AS destination_shift
+        WHERE destination_shift.id = movimientos.turno_destino_id
+          AND destination_shift.caja_id = movimientos.caja_hasta_id
+      )
     )
   );
 
