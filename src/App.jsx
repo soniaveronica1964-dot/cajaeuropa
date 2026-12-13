@@ -4537,27 +4537,53 @@ function TransferMovementsCard({ shift, boxes, activeTurns, activeTurnAccountLin
   const savingsRows = rows.filter(row => row.es_ahorro)
   const movementLabel = row => {
     const route = `${boxName(row.caja_desde_id)} → ${boxName(row.caja_hasta_id)}`
-    if (!row.es_ahorro) return [route, row.notas].filter(Boolean).join(' · ')
+    if (!row.es_ahorro) return route
     const direction = String(row.caja_desde_id) === String(shift.caja_id) ? 'Depósito' : 'Retiro'
     return [`${direction} · ${accountName(row.cuenta_x_turno_id)}`, route, row.notas].filter(Boolean).join(' · ')
   }
   const movementIsIncoming = row => row.es_ahorro
     ? String(row.caja_hasta_id) === String(shift.caja_id)
     : String(row.turno_destino_id) === String(shift.id)
+  const transferEditOriginTurn = originTurns.find(turn => String(turn.caja_id) === String(transferDraft?.fromBoxId))
+  const transferEditDestinationTurns = originTurns.filter(turn => String(turn.caja_id) !== String(transferDraft?.fromBoxId))
+  const transferEditDestinationTurn = transferEditDestinationTurns.find(turn => String(turn.id) === String(transferDraft?.destinationShiftId))
+    || transferEditDestinationTurns[0]
+  const transferEditAccountLink = activeTurnAccountLinks.find(link => (
+    String(link.turno_id) === String(transferEditOriginTurn?.id)
+  ))
+  const swapEditedTransferBoxes = () => {
+    if (!transferEditOriginTurn || !transferEditDestinationTurn) return
+    setTransferDraft(current => ({
+      ...current,
+      fromBoxId: String(transferEditDestinationTurn.caja_id),
+      destinationShiftId: String(transferEditOriginTurn.id),
+    }))
+  }
   const editTransferMovement = row => {
     setEditingTransferId(row.id)
     setTransferDraft({
+      fromBoxId: String(row.caja_desde_id),
+      destinationShiftId: String(row.turno_destino_id || ''),
       amount: numberWithCents.format(row.monto),
-      notes: row.notas || '',
     })
   }
   const saveTransferMovement = async (event, row) => {
     event.preventDefault()
     const amount = parseLocalizedAmount(transferDraft?.amount)
     if (!(amount > 0)) { setToast('Ingresá un monto válido'); return }
+    if (!transferEditOriginTurn) { setToast('Seleccioná una caja de origen con turno abierto'); return }
+    if (!transferEditDestinationTurn) { setToast('Seleccioná un turno abierto de destino'); return }
+    if (!transferEditAccountLink) { setToast('No hay cuentas configuradas para registrar el movimiento'); return }
     setSavingMovementId(row.id)
     try {
-      await updateTransferMovement(row.id, { value: amount, notes: transferDraft.notes })
+      await updateTransferMovement(row.id, {
+        originShiftId: transferEditOriginTurn.id,
+        fromBoxId: transferEditOriginTurn.caja_id,
+        destinationShiftId: transferEditDestinationTurn.id,
+        toBoxId: transferEditDestinationTurn.caja_id,
+        accountShiftId: transferEditAccountLink.id,
+        value: amount,
+      })
       setEditingTransferId(null)
       setTransferDraft(null)
       setToast('Movimiento entre cajas actualizado')
@@ -4598,16 +4624,22 @@ function TransferMovementsCard({ shift, boxes, activeTurns, activeTurnAccountLin
           <span>{movementLabel(row)}</span>
           <b>{money.format(row.monto)}</b>
           {editable && <>
-            <button className="icon-button" type="button" title="Editar movimiento entre cajas" aria-label="Editar movimiento entre cajas" onClick={() => editTransferMovement(row)} disabled={busy}><Pencil size={13} /></button>
-            <button className="delete-button" type="button" title="Eliminar movimiento entre cajas" aria-label="Eliminar movimiento entre cajas" onClick={() => removeTransferMovement(row)} disabled={busy}><Trash2 size={13} /></button>
+            <button className="icon-button transfer-history-action" type="button" title="Editar movimiento entre cajas" aria-label="Editar movimiento entre cajas" onClick={() => editTransferMovement(row)} disabled={busy}><Pencil size={13} /></button>
+            <button className="delete-button transfer-history-action" type="button" title="Eliminar movimiento entre cajas" aria-label="Eliminar movimiento entre cajas" onClick={() => removeTransferMovement(row)} disabled={busy}><Trash2 size={13} /></button>
           </>}
         </div>
         {editing && <form className="transfer-history-editor" onSubmit={event => saveTransferMovement(event, row)}>
-          <label><span>Monto</span><input aria-label="Monto del movimiento entre cajas a editar" inputMode="decimal" value={transferDraft.amount} onChange={event => setTransferDraft(current => ({ ...current, amount: event.target.value }))} disabled={busy} /></label>
-          <label><span>Notas</span><input aria-label="Notas del movimiento entre cajas a editar" value={transferDraft.notes} onChange={event => setTransferDraft(current => ({ ...current, notes: event.target.value }))} disabled={busy} /></label>
+          <label className="transfer-field transfer-box-field"><span>Desde</span><span className="transfer-box-select" style={{ '--transfer-box-color': boxColor(transferEditOriginTurn?.caja_id || transferDraft.fromBoxId) }}><i aria-hidden="true" /><select aria-label="Caja de origen a editar" value={transferDraft.fromBoxId} onChange={event => setTransferDraft(current => ({ ...current, fromBoxId: event.target.value, destinationShiftId: '' }))} disabled={busy || !originTurns.length} required>
+            {originTurns.map(turn => <option value={turn.caja_id} key={turn.id}>{boxName(turn.caja_id)}</option>)}
+          </select></span></label>
+          <button className="transfer-swap" type="button" aria-label="Invertir cajas de origen y destino" onClick={swapEditedTransferBoxes} disabled={busy || !transferEditOriginTurn || !transferEditDestinationTurn}><ArrowLeftRight size={14} /></button>
+          <label className="transfer-field transfer-box-field"><span>Hasta</span><span className="transfer-box-select" style={{ '--transfer-box-color': boxColor(transferEditDestinationTurn?.caja_id) }}><i aria-hidden="true" /><select aria-label="Caja de destino a editar" value={transferEditDestinationTurn?.id?.toString() || ''} onChange={event => setTransferDraft(current => ({ ...current, destinationShiftId: event.target.value }))} disabled={busy || !transferEditDestinationTurns.length} required>
+            {transferEditDestinationTurns.map(turn => <option value={turn.id} key={turn.id}>{boxName(turn.caja_id)}</option>)}
+          </select></span></label>
+          <label className="transfer-field transfer-amount"><span>Monto</span><input aria-label="Monto del movimiento a editar" inputMode="decimal" placeholder="$ 0,00" value={transferDraft.amount} onChange={event => setTransferDraft(current => ({ ...current, amount: event.target.value }))} disabled={busy} required /></label>
           <div className="transfer-history-editor-actions">
-            <button className="ghost-button" type="button" onClick={() => { setEditingTransferId(null); setTransferDraft(null) }} disabled={busy}>Cancelar</button>
-            <button className="close-button" type="submit" disabled={busy}>{savingMovementId === row.id ? 'Guardando...' : 'Guardar'} <Check size={14} /></button>
+            <button className="transfer-swap" type="button" title="Cancelar edición" aria-label="Cancelar edición" onClick={() => { setEditingTransferId(null); setTransferDraft(null) }} disabled={busy}><X size={14} /></button>
+            <button className="operation-submit transfer-submit" type="submit" title={savingMovementId === row.id ? 'Guardando movimiento' : 'Guardar movimiento'} aria-label="Guardar movimiento" disabled={busy || !transferEditOriginTurn || !transferEditDestinationTurn || !transferEditAccountLink}><Check size={14} /></button>
           </div>
         </form>}
       </div>
@@ -4781,7 +4813,7 @@ function TransferMovementsCard({ shift, boxes, activeTurns, activeTurnAccountLin
           <button className="modal-close" type="button" title="Cerrar" aria-label="Cerrar" onClick={() => setHistoryOpen(false)}><X size={17} /></button>
         </header>
         <div className="operation-history-scroll transfer-history-groups">
-          <section><h3>Entre cajas <span>{transferRows.length}</span></h3>{renderHistoryRows(transferRows)}</section>
+          <section className={`transfer-history-section${editingTransferId == null ? '' : ' is-editing'}`}><h3>Entre cajas <span>{transferRows.length}</span></h3>{renderHistoryRows(transferRows)}</section>
           <section className={`savings-history-section${editingSavingsId == null ? '' : ' is-editing'}`}><h3>Movimientos de ahorro <span>{savingsRows.length}</span></h3>{renderSavingsHistoryRows()}</section>
         </div>
         <footer><button className="close-button" type="button" onClick={() => setHistoryOpen(false)}>Listo <Check size={15} /></button></footer>

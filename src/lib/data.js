@@ -1170,13 +1170,21 @@ export async function deleteSavingsMovement(id) {
   if (!data) throw new Error('No se encontró el movimiento de ahorro')
 }
 
-export async function updateTransferMovement(id, { value, notes }) {
+export async function updateTransferMovement(id, { originShiftId, fromBoxId, destinationShiftId, toBoxId, accountShiftId, value }) {
   requireSupabase()
+  if (originShiftId == null || destinationShiftId == null || accountShiftId == null) {
+    throw new Error('Seleccioná turnos abiertos de origen y destino')
+  }
+  if (String(fromBoxId) === String(toBoxId)) throw new Error('Elegí dos cajas distintas')
   const amount = requireNonNegativeAmount(value)
   if (amount <= 0) throw new Error('Ingresá un monto mayor a cero')
   const { data, error } = await supabase.from('movimientos').update({
+    turno_id: originShiftId,
+    caja_desde_id: fromBoxId,
+    turno_destino_id: destinationShiftId,
+    caja_hasta_id: toBoxId,
+    cuenta_x_turno_id: accountShiftId,
     monto: amount,
-    notas: notes?.trim() || null,
   }).eq('id', id).eq('es_ahorro', false).is('tarea_x_turno_id', null).select().maybeSingle()
   if (error) throw error
   if (!data) throw new Error('No se encontró el movimiento entre cajas')
