@@ -78,7 +78,7 @@ async function queryBoxScopedEntities(table, columns, linkTable, entityColumn, b
 }
 
 export async function loadShiftHistory(boxId = null) {
-  return query(
+  return queryAll(
     'turnos',
     'id, abierto, fecha_hora_inicio, fecha_hora_fin, caja_id, dia_turno_id, cajas(id, nombre), dias_turno(id, nombre, hora_inicio, hora_fin, tipos_turno(nombre))',
     request => {

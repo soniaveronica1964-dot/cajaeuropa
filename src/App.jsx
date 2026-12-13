@@ -476,6 +476,7 @@ function App() {
   const [faviconRevision, setFaviconRevision] = useState(0)
   const [showBackToTop, setShowBackToTop] = useState(false)
   const [showBackToBottom, setShowBackToBottom] = useState(false)
+  const [historicalShiftPickerOpen, setHistoricalShiftPickerOpen] = useState(false)
   const snapshotRef = useRef(null)
   const editStatusTimer = useRef(null)
   const editStatusFrame = useRef(null)
@@ -484,20 +485,30 @@ function App() {
     let cancelled = false
     const loadInitialData = async () => {
       const initialData = await loadCurrentShiftData()
+      const searchParams = new URLSearchParams(globalThis.location.search)
+      const requestedBoxId = searchParams.get('box')
+      const requestedShiftId = searchParams.get('shift')
+      const requestedBox = initialData.boxes.find(box => String(box.id) === String(requestedBoxId))
       let initialBoxId = null
       try {
         const storedBoxId = globalThis.localStorage.getItem(LAST_BOX_STORAGE_KEY)
         const storedBoxExists = storedBoxId != null
           && initialData.boxes.some(box => String(box.id) === String(storedBoxId))
-        initialBoxId = storedBoxExists
+        initialBoxId = requestedBox?.id ?? (storedBoxExists
           ? initialData.boxes.find(box => String(box.id) === String(storedBoxId)).id
-          : initialData.shift?.caja_id ?? initialData.boxes?.[0]?.id ?? null
+          : initialData.shift?.caja_id ?? initialData.boxes?.[0]?.id ?? null)
       } catch {
-        initialBoxId = initialData.shift?.caja_id ?? initialData.boxes?.[0]?.id ?? null
+        initialBoxId = requestedBox?.id ?? initialData.shift?.caja_id ?? initialData.boxes?.[0]?.id ?? null
+      }
+      if (requestedShiftId && (!requestedBox || String(requestedBox.id) !== String(initialBoxId))) {
+        throw new Error('No se pudo identificar la caja del turno solicitado.')
       }
       let freshData = initialBoxId == null
         ? initialData
-        : await loadCurrentShiftData(initialBoxId)
+        : await loadCurrentShiftData(initialBoxId, requestedShiftId)
+      if (requestedShiftId && String(freshData.shift?.id) !== String(requestedShiftId)) {
+        throw new Error('No se encontró el turno solicitado para esa caja.')
+      }
       const history = await loadShiftHistory(initialBoxId)
       if (!freshData.shift && history[0]) {
         freshData = await loadCurrentShiftData(initialBoxId, history[0].id)
@@ -792,6 +803,14 @@ function App() {
       setBoxLoading(false)
     }
   }
+  const openHistoricalShift = historicalShift => {
+    const targetUrl = new URL(globalThis.location.href)
+    targetUrl.search = ''
+    targetUrl.searchParams.set('box', String(historicalShift.caja_id))
+    targetUrl.searchParams.set('shift', String(historicalShift.id))
+    globalThis.open(targetUrl.href, '_blank', 'noopener,noreferrer')
+    setHistoricalShiftPickerOpen(false)
+  }
   const navigateShift = async (offset) => {
     const currentIndex = shiftHistory.findIndex((item) => String(item.id) === String(shift?.id))
     const targetShift = shiftHistory[currentIndex + offset]
@@ -1063,6 +1082,7 @@ function App() {
         </div>
         <div className="top-actions">
           <BoxSelector boxes={appData?.boxes || []} selectedId={selectedBoxId} onChange={switchBox} disabled={boxLoading || syncingShift || shiftNavigationLoading} />
+          <button type="button" className="icon-button historical-shift-trigger" title="Abrir un turno por fecha" aria-label="Abrir un turno por fecha" onClick={() => setHistoricalShiftPickerOpen(true)} disabled={boxLoading || syncingShift || shiftNavigationLoading}><CalendarDays size={16} /></button>
           <button
             type="button"
             className={`icon-button sync-button${syncingShift ? ' is-syncing' : ''}`}
@@ -1076,6 +1096,12 @@ function App() {
           <button className="lock-button" title="Cerrar caja y abrir el siguiente turno" aria-label="Cerrar caja y abrir el siguiente turno" onClick={openCloseShiftDialog} disabled={selectedBoxId == null || !shift?.abierto || syncingShift || pendingDatabaseWrites > 0 || saveStatus === 'saving'}><LockKeyhole size={16} /></button>
         </div>
       </header>
+      {historicalShiftPickerOpen && <HistoricalShiftPicker
+        boxes={appData?.boxes || []}
+        defaultBoxId={selectedBoxId ?? shift?.caja_id}
+        onClose={() => setHistoricalShiftPickerOpen(false)}
+        onOpenShift={openHistoricalShift}
+      />}
 
       <div className="workspace">
         <aside className="sidebar">
@@ -1193,6 +1219,158 @@ function App() {
 function GoalStrip({ open, onToggle, goals = [] }) {
   const summary = goals.slice(0, 2)
   return <section className={`goal-strip ${open ? 'expanded' : ''}`}><div className="goal-strip-head"><strong>Objetivos</strong><div className="goal-summary">{summary.length ? summary.map(goal => <span key={goal.label}>{goal.label} <b>{goal.percent}%</b><i><em style={{ width: `${goal.percent}%` }} /></i><small>{money.format(goal.current)} / {money.format(goal.target)}</small></span>) : <small className="muted-copy">Sin objetivos configurados</small>}</div><button className="icon-button" onClick={onToggle} aria-label="Mostrar objetivos">{open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</button></div>{open && <div className="goal-details">{goals.length ? goals.map(goal => <Goal key={goal.label} {...goal} />) : <EmptyInline text="No hay objetivos asociados a este turno." />}</div>}</section>
+}
+
+function localDateKey(date) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function shiftDateKey(shift) {
+  const date = new Date(shift.fecha_hora_inicio)
+  return Number.isNaN(date.getTime()) ? '' : localDateKey(date)
+}
+
+function HistoricalShiftPicker({ boxes, defaultBoxId, onClose, onOpenShift }) {
+  const today = new Date()
+  const [shifts, setShifts] = useState([])
+  const [selectedBoxId, setSelectedBoxId] = useState(String(defaultBoxId ?? boxes[0]?.id ?? ''))
+  const [selectedDate, setSelectedDate] = useState(localDateKey(today))
+  const [selectedShiftId, setSelectedShiftId] = useState('')
+  const [visibleMonth, setVisibleMonth] = useState(new Date(today.getFullYear(), today.getMonth(), 1))
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+    loadShiftHistory().then(rows => {
+      if (cancelled) return
+      setShifts(rows)
+      const preferredShift = rows.find(row => String(row.caja_id) === String(defaultBoxId)) || rows[0]
+      if (preferredShift) {
+        const dateKey = shiftDateKey(preferredShift)
+        const date = new Date(`${dateKey}T00:00:00`)
+        setSelectedDate(dateKey)
+        setSelectedShiftId(String(preferredShift.id))
+        setVisibleMonth(new Date(date.getFullYear(), date.getMonth(), 1))
+      }
+    }).catch(error => {
+      if (!cancelled) setLoadError(error.message || 'No se pudieron cargar los turnos.')
+    }).finally(() => {
+      if (!cancelled) setLoading(false)
+    })
+    return () => { cancelled = true }
+  }, [defaultBoxId])
+
+  useEffect(() => {
+    const closeOnEscape = event => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [onClose])
+
+  const shiftsByDate = new Map()
+  shifts.forEach(shift => {
+    const dateKey = shiftDateKey(shift)
+    if (dateKey) shiftsByDate.set(dateKey, (shiftsByDate.get(dateKey) || 0) + 1)
+  })
+  const selectedDayShifts = shifts.filter(shift => (
+    String(shift.caja_id) === selectedBoxId && shiftDateKey(shift) === selectedDate
+  ))
+  const selectedShift = selectedDayShifts.find(shift => String(shift.id) === selectedShiftId)
+  const firstWeekday = (new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1).getDay() + 6) % 7
+  const daysInMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + 1, 0).getDate()
+  const calendarCellCount = Math.ceil((firstWeekday + daysInMonth) / 7) * 7
+  const calendarDays = Array.from({ length: calendarCellCount }, (_, index) => {
+    const day = index - firstWeekday + 1
+    if (day < 1 || day > daysInMonth) return null
+    const date = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), day)
+    return { day, key: localDateKey(date), date }
+  })
+  const monthLabel = new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric' }).format(visibleMonth)
+  const changeMonth = offset => setVisibleMonth(current => new Date(current.getFullYear(), current.getMonth() + offset, 1))
+  const chooseDate = dateKey => {
+    setSelectedDate(dateKey)
+    const matchingShift = shifts.find(shift => (
+      String(shift.caja_id) === selectedBoxId && shiftDateKey(shift) === dateKey
+    ))
+    setSelectedShiftId(matchingShift ? String(matchingShift.id) : '')
+  }
+  const chooseBox = boxId => {
+    setSelectedBoxId(boxId)
+    const matchingShift = shifts.find(shift => (
+      String(shift.caja_id) === boxId && shiftDateKey(shift) === selectedDate
+    ))
+    setSelectedShiftId(matchingShift ? String(matchingShift.id) : '')
+  }
+  const openSelectedShift = () => {
+    if (selectedShift) onOpenShift(selectedShift)
+  }
+
+  return <div className="modal-backdrop historical-shift-backdrop" onMouseDown={event => {
+    if (event.target === event.currentTarget) onClose()
+  }}>
+    <section className="modal historical-shift-modal" role="dialog" aria-modal="true" aria-labelledby="historical-shift-title" onMouseDown={event => event.stopPropagation()}>
+      <header>
+        <div><h2 id="historical-shift-title"><CalendarDays size={18} /> Abrir turno por fecha</h2><p>Elegí una fecha, caja y turno para abrirlo en otra pestaña.</p></div>
+        <button className="modal-close" type="button" title="Cerrar" aria-label="Cerrar" onClick={onClose}><X size={17} /></button>
+      </header>
+      {loadError
+        ? <p className="historical-shift-message is-error">{loadError}</p>
+        : <div className="historical-shift-content">
+          <div className="historical-shift-calendar">
+            <div className="historical-calendar-heading">
+              <button type="button" className="icon-button" title="Mes anterior" aria-label="Mes anterior" onClick={() => changeMonth(-1)}><ChevronRight className="flip-x" size={16} /></button>
+              <strong>{monthLabel}</strong>
+              <button type="button" className="icon-button" title="Mes siguiente" aria-label="Mes siguiente" onClick={() => changeMonth(1)}><ChevronRight size={16} /></button>
+            </div>
+            <div className="historical-calendar-grid" role="group" aria-label="Calendario de turnos">
+              {['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((day, index) => <span className="historical-calendar-weekday" key={`${day}-${index}`}>{day}</span>)}
+              {calendarDays.map((calendarDay, index) => calendarDay
+                ? <button
+                  type="button"
+                  key={calendarDay.key}
+                  className={`historical-calendar-day${calendarDay.key === selectedDate ? ' selected' : ''}${shiftsByDate.has(calendarDay.key) ? ' has-shifts' : ' no-shifts'}${calendarDay.key === localDateKey(today) ? ' today' : ''}`}
+                  aria-label={`${calendarDay.date.toLocaleDateString('es-AR')}${shiftsByDate.has(calendarDay.key) ? `, ${shiftsByDate.get(calendarDay.key)} turnos` : ', sin turnos'}`}
+                  aria-pressed={calendarDay.key === selectedDate}
+                  title={shiftsByDate.has(calendarDay.key) ? `${shiftsByDate.get(calendarDay.key)} turnos registrados` : 'Sin turnos registrados'}
+                  onClick={() => chooseDate(calendarDay.key)}
+                >{calendarDay.day}</button>
+                : <span className="historical-calendar-empty" key={`empty-${index}`} />)}
+            </div>
+            <div className="historical-calendar-legend"><span><i className="has-shifts" />Día con turnos</span><span><i />Sin turnos</span></div>
+          </div>
+          <div className="historical-shift-fields">
+            <label><span>Caja</span><select value={selectedBoxId} onChange={event => chooseBox(event.target.value)} disabled={loading || !boxes.length}>
+              <option value="">Seleccionar caja</option>
+              {boxes.map(box => <option value={String(box.id)} key={box.id}>{box.nombre}</option>)}
+            </select></label>
+            <label><span>Turno del {new Date(`${selectedDate}T00:00:00`).toLocaleDateString('es-AR')}</span><select value={selectedShiftId} onChange={event => setSelectedShiftId(event.target.value)} disabled={loading || !selectedDayShifts.length}>
+              <option value="">Seleccionar turno</option>
+              {selectedDayShifts.map(shift => {
+                const startTime = shift.fecha_hora_inicio ? new Date(shift.fecha_hora_inicio).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : ''
+                const endTime = shift.fecha_hora_fin ? new Date(shift.fecha_hora_fin).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : ''
+                const shiftLabel = [shift.dias_turno?.tipos_turno?.nombre, shift.dias_turno?.nombre]
+                  .filter((name, index, names) => name && names.indexOf(name) === index)
+                  .join(' · ') || 'Turno'
+                return <option value={String(shift.id)} key={shift.id}>{shiftLabel} · {startTime}{endTime ? `–${endTime}` : ''}{shift.abierto ? ' · Abierto' : ''}</option>
+              })}
+            </select></label>
+            {!loading && !selectedDayShifts.length && <p className="historical-shift-message">
+              {shiftsByDate.has(selectedDate) ? 'Hay turnos ese día, pero no para la caja seleccionada.' : 'No hay turnos registrados para ese día.'}
+            </p>}
+            {loading && <p className="historical-shift-message">Cargando turnos…</p>}
+          </div>
+        </div>}
+      <footer>
+        <button type="button" className="ghost-button" onClick={onClose}>Cancelar</button>
+        <button type="button" className="close-button" onClick={openSelectedShift} disabled={loading || !selectedShift}>Abrir en otra pestaña <ArrowRight size={15} /></button>
+      </footer>
+    </section>
+  </div>
 }
 
 function BoxSelector({ boxes, selectedId, onChange, disabled = false }) {
