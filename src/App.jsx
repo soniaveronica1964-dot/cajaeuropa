@@ -4598,6 +4598,7 @@ function TransferMovementsCard({ shift, boxes, activeTurns, activeTurnAccountLin
     }
   }
   const removeTransferMovement = async row => {
+    if (!window.confirm('¿Querés borrar este movimiento entre cajas? Esta acción no se puede deshacer.')) return
     setDeletingMovementId(row.id)
     try {
       await deleteTransferMovement(row.id)
@@ -4627,17 +4628,13 @@ function TransferMovementsCard({ shift, boxes, activeTurns, activeTurnAccountLin
       const destinationTurn = destinationTurns.find(turn => String(turn.id) === String(draft.destinationShiftId))
         || destinationTurns[0]
       return <div className="transfer-history-item" key={row.id}>
-        <div className="operation-history-row transfer-history-row">
-          <time>{new Date(row.fecha_hora_creacion).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</time>
-          <span>{movementLabel(row)}</span>
-          <b>{money.format(row.monto)}</b>
-          {editable && <button className="delete-button transfer-history-action transfer-history-delete" type="button" title="Eliminar movimiento entre cajas" aria-label="Eliminar movimiento entre cajas" onClick={() => removeTransferMovement(row)} disabled={busy}><Trash2 size={13} /></button>}
-        </div>
-        {editable && <form className="transfer-history-editor" onSubmit={event => event.preventDefault()} onBlurCapture={event => {
+        {editable
+          ? <form className="transfer-history-editor" onSubmit={event => event.preventDefault()} onBlurCapture={event => {
           if (event.currentTarget.contains(event.relatedTarget)) return
           if (event.relatedTarget?.closest?.('.transfer-history-delete')) return
           saveTransferMovement(row, draft)
         }}>
+          <time className="transfer-history-time">{new Date(row.fecha_hora_creacion).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</time>
           <label className="transfer-field transfer-box-field"><span>Desde</span><span className="transfer-box-select" style={{ '--transfer-box-color': boxColor(originTurn?.caja_id || draft.fromBoxId) }}><i aria-hidden="true" /><select aria-label="Caja de origen" value={draft.fromBoxId} onChange={event => updateTransferDraft(row, { fromBoxId: event.target.value, destinationShiftId: '' })} disabled={busy || !originTurns.length} required>
             {originTurns.map(turn => <option value={turn.caja_id} key={turn.id}>{boxName(turn.caja_id)}</option>)}
           </select></span></label>
@@ -4645,8 +4642,14 @@ function TransferMovementsCard({ shift, boxes, activeTurns, activeTurnAccountLin
           <label className="transfer-field transfer-box-field"><span>Hasta</span><span className="transfer-box-select" style={{ '--transfer-box-color': boxColor(destinationTurn?.caja_id) }}><i aria-hidden="true" /><select aria-label="Caja de destino" value={destinationTurn?.id?.toString() || ''} onChange={event => updateTransferDraft(row, { destinationShiftId: event.target.value })} disabled={busy || !destinationTurns.length} required>
             {destinationTurns.map(turn => <option value={turn.id} key={turn.id}>{boxName(turn.caja_id)}</option>)}
           </select></span></label>
-          <label className="transfer-field transfer-amount"><span>Monto</span><input aria-label="Monto del movimiento" inputMode="decimal" placeholder="$ 0,00" value={draft.amount} onChange={event => updateTransferDraft(row, { amount: event.target.value })} disabled={busy} required /></label>
-        </form>}
+          <label className="transfer-field transfer-amount"><span>Monto</span><span className="transfer-amount-input"><b>$</b><input aria-label="Monto del movimiento" inputMode="decimal" value={draft.amount} onChange={event => updateTransferDraft(row, { amount: event.target.value })} disabled={busy} required /></span></label>
+          <button className="delete-button transfer-history-delete" type="button" title="Eliminar movimiento entre cajas" aria-label="Eliminar movimiento entre cajas" onClick={() => removeTransferMovement(row)} disabled={busy}><Trash2 size={13} /></button>
+        </form>
+          : <div className="operation-history-row transfer-history-row">
+            <time>{new Date(row.fecha_hora_creacion).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</time>
+            <span>{movementLabel(row)}</span>
+            <b>{money.format(row.monto)}</b>
+          </div>}
       </div>
     })
     : <p className="transfer-history-empty">Sin movimientos registrados.</p>
