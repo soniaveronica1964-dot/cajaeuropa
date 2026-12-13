@@ -92,6 +92,8 @@ import {
   createTransferMovement,
   updateSavingsMovement,
   deleteSavingsMovement,
+  updateTransferMovement,
+  deleteTransferMovement,
   createChipLoad,
   createLogisticsLine,
   saveShiftNotes,
@@ -4456,6 +4458,8 @@ function TransferMovementsCard({ shift, boxes, activeTurns, activeTurnAccountLin
   const [savings, setSavings] = useState(false)
   const [saving, setSaving] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [editingTransferId, setEditingTransferId] = useState(null)
+  const [transferDraft, setTransferDraft] = useState(null)
   const [editingSavingsId, setEditingSavingsId] = useState(null)
   const [savingsDraft, setSavingsDraft] = useState(null)
   const [savingMovementId, setSavingMovementId] = useState(null)
@@ -4540,12 +4544,74 @@ function TransferMovementsCard({ shift, boxes, activeTurns, activeTurnAccountLin
   const movementIsIncoming = row => row.es_ahorro
     ? String(row.caja_hasta_id) === String(shift.caja_id)
     : String(row.turno_destino_id) === String(shift.id)
+  const editTransferMovement = row => {
+    setEditingTransferId(row.id)
+    setTransferDraft({
+      amount: numberWithCents.format(row.monto),
+      notes: row.notas || '',
+    })
+  }
+  const saveTransferMovement = async (event, row) => {
+    event.preventDefault()
+    const amount = parseLocalizedAmount(transferDraft?.amount)
+    if (!(amount > 0)) { setToast('Ingresá un monto válido'); return }
+    setSavingMovementId(row.id)
+    try {
+      await updateTransferMovement(row.id, { value: amount, notes: transferDraft.notes })
+      setEditingTransferId(null)
+      setTransferDraft(null)
+      setToast('Movimiento entre cajas actualizado')
+      await onSaved()
+    } catch (error) {
+      setToast(error.message || 'No se pudo actualizar el movimiento entre cajas')
+    } finally {
+      setSavingMovementId(null)
+    }
+  }
+  const removeTransferMovement = async row => {
+    if (!window.confirm('¿Querés borrar este movimiento entre cajas? Esta acción no se puede deshacer.')) return
+    setDeletingMovementId(row.id)
+    try {
+      await deleteTransferMovement(row.id)
+      if (String(editingTransferId) === String(row.id)) {
+        setEditingTransferId(null)
+        setTransferDraft(null)
+      }
+      setToast('Movimiento entre cajas eliminado')
+      await onSaved()
+    } catch (error) {
+      setToast(error.message || 'No se pudo eliminar el movimiento entre cajas')
+    } finally {
+      setDeletingMovementId(null)
+    }
+  }
   const renderHistoryRows = movementRows => movementRows.length
-    ? movementRows.map(row => <div className="operation-history-row" key={row.id}>
-      <time>{new Date(row.fecha_hora_creacion).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</time>
-      <span>{movementLabel(row)}</span>
-      <b>{money.format(row.monto)}</b>
-    </div>)
+    ? movementRows.map(row => {
+      const editable = shift.abierto
+        && String(row.turno_id) === String(shift.id)
+        && row.tarea_x_turno_id == null
+      const editing = String(editingTransferId) === String(row.id)
+      const busy = savingMovementId != null || deletingMovementId != null
+      return <div className="transfer-history-item" key={row.id}>
+        <div className={`operation-history-row transfer-history-row${editing ? ' is-editing' : ''}`}>
+          <time>{new Date(row.fecha_hora_creacion).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</time>
+          <span>{movementLabel(row)}</span>
+          <b>{money.format(row.monto)}</b>
+          {editable && <>
+            <button className="icon-button" type="button" title="Editar movimiento entre cajas" aria-label="Editar movimiento entre cajas" onClick={() => editTransferMovement(row)} disabled={busy}><Pencil size={13} /></button>
+            <button className="delete-button" type="button" title="Eliminar movimiento entre cajas" aria-label="Eliminar movimiento entre cajas" onClick={() => removeTransferMovement(row)} disabled={busy}><Trash2 size={13} /></button>
+          </>}
+        </div>
+        {editing && <form className="transfer-history-editor" onSubmit={event => saveTransferMovement(event, row)}>
+          <label><span>Monto</span><input aria-label="Monto del movimiento entre cajas a editar" inputMode="decimal" value={transferDraft.amount} onChange={event => setTransferDraft(current => ({ ...current, amount: event.target.value }))} disabled={busy} /></label>
+          <label><span>Notas</span><input aria-label="Notas del movimiento entre cajas a editar" value={transferDraft.notes} onChange={event => setTransferDraft(current => ({ ...current, notes: event.target.value }))} disabled={busy} /></label>
+          <div className="transfer-history-editor-actions">
+            <button className="ghost-button" type="button" onClick={() => { setEditingTransferId(null); setTransferDraft(null) }} disabled={busy}>Cancelar</button>
+            <button className="close-button" type="submit" disabled={busy}>{savingMovementId === row.id ? 'Guardando...' : 'Guardar'} <Check size={14} /></button>
+          </div>
+        </form>}
+      </div>
+    })
     : <p className="transfer-history-empty">Sin movimientos registrados.</p>
   const editSavingsMovement = row => {
     const account = savingsAccounts.find(item => String(item.id) === String(row.cuenta_x_turno_id))

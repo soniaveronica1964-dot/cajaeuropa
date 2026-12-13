@@ -1170,6 +1170,31 @@ export async function deleteSavingsMovement(id) {
   if (!data) throw new Error('No se encontró el movimiento de ahorro')
 }
 
+export async function updateTransferMovement(id, { value, notes }) {
+  requireSupabase()
+  const amount = requireNonNegativeAmount(value)
+  if (amount <= 0) throw new Error('Ingresá un monto mayor a cero')
+  const { data, error } = await supabase.from('movimientos').update({
+    monto: amount,
+    notas: notes?.trim() || null,
+  }).eq('id', id).eq('es_ahorro', false).is('tarea_x_turno_id', null).select().maybeSingle()
+  if (error) throw error
+  if (!data) throw new Error('No se encontró el movimiento entre cajas')
+  return data
+}
+
+export async function deleteTransferMovement(id) {
+  requireSupabase()
+  const { data, error } = await supabase.from('movimientos').delete()
+    .eq('id', id)
+    .eq('es_ahorro', false)
+    .is('tarea_x_turno_id', null)
+    .select('id')
+    .maybeSingle()
+  if (error) throw error
+  if (!data) throw new Error('No se encontró el movimiento entre cajas')
+}
+
 export async function createChipLoad(chipId, value) {
   requireSupabase()
   const amount = Number(value)

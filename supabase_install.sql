@@ -4113,6 +4113,72 @@ CREATE POLICY dev_delete_movimientos_ahorro
     )
   );
 
+DROP POLICY IF EXISTS dev_update_movimientos_transfer ON public.movimientos;
+CREATE POLICY dev_update_movimientos_transfer
+  ON public.movimientos
+  FOR UPDATE TO anon
+  USING (
+    es_ahorro IS FALSE
+    AND tarea_x_turno_id IS NULL
+    AND turno_destino_id IS NOT NULL
+    AND EXISTS (
+      SELECT 1
+      FROM public.turnos AS origin_shift
+      JOIN public.cuentas_x_turno AS account_links
+        ON account_links.turno_id = origin_shift.id
+      JOIN public.turnos AS destination_shift
+        ON destination_shift.id = movimientos.turno_destino_id
+      WHERE origin_shift.id = movimientos.turno_id
+        AND origin_shift.abierto IS TRUE
+        AND account_links.id = movimientos.cuenta_x_turno_id
+        AND movimientos.caja_desde_id = origin_shift.caja_id
+        AND destination_shift.caja_id = movimientos.caja_hasta_id
+    )
+  )
+  WITH CHECK (
+    es_ahorro IS FALSE
+    AND tarea_x_turno_id IS NULL
+    AND turno_destino_id IS NOT NULL
+    AND monto > 0
+    AND caja_desde_id <> caja_hasta_id
+    AND EXISTS (
+      SELECT 1
+      FROM public.turnos AS origin_shift
+      JOIN public.cuentas_x_turno AS account_links
+        ON account_links.turno_id = origin_shift.id
+      JOIN public.turnos AS destination_shift
+        ON destination_shift.id = movimientos.turno_destino_id
+      WHERE origin_shift.id = movimientos.turno_id
+        AND origin_shift.abierto IS TRUE
+        AND account_links.id = movimientos.cuenta_x_turno_id
+        AND movimientos.caja_desde_id = origin_shift.caja_id
+        AND destination_shift.caja_id = movimientos.caja_hasta_id
+    )
+  );
+
+DROP POLICY IF EXISTS dev_delete_movimientos_transfer ON public.movimientos;
+CREATE POLICY dev_delete_movimientos_transfer
+  ON public.movimientos
+  FOR DELETE TO anon
+  USING (
+    es_ahorro IS FALSE
+    AND tarea_x_turno_id IS NULL
+    AND turno_destino_id IS NOT NULL
+    AND EXISTS (
+      SELECT 1
+      FROM public.turnos AS origin_shift
+      JOIN public.cuentas_x_turno AS account_links
+        ON account_links.turno_id = origin_shift.id
+      JOIN public.turnos AS destination_shift
+        ON destination_shift.id = movimientos.turno_destino_id
+      WHERE origin_shift.id = movimientos.turno_id
+        AND origin_shift.abierto IS TRUE
+        AND account_links.id = movimientos.cuenta_x_turno_id
+        AND movimientos.caja_desde_id = origin_shift.caja_id
+        AND destination_shift.caja_id = movimientos.caja_hasta_id
+    )
+  );
+
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.movimientos TO anon;
 GRANT SELECT ON public.turnos, public.cuentas_x_turno TO anon;
 
