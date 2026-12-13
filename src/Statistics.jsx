@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { BarChart3, Gift, Coins, Copy } from 'lucide-react'
 import { loadStatistics } from './lib/data'
+import PlatformStatistics from './PlatformStatistics'
 import './statistics.css'
 
 const currency = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 2 })
@@ -139,6 +140,8 @@ function summarize(rows) {
 
 function Statistics({ data }) {
   const boxes = data.boxes || []
+  const platforms = data.platforms || []
+  const colors = data.colors || []
   const today = new Date()
   const [from, setFrom] = useState(() => localInput(new Date(today.getFullYear(), today.getMonth(), 1)))
   const [to, setTo] = useState(() => localInput(today))
@@ -157,9 +160,11 @@ function Statistics({ data }) {
   const [bonusMode, setBonusMode] = useState('all')
   const [bonusMetric, setBonusMetric] = useState('value')
   const [bonusCopyStatus, setBonusCopyStatus] = useState('')
+  const [activeView, setActiveView] = useState('operational')
 
   useEffect(() => {
     let active = true
+    if (activeView !== 'operational') return () => { active = false }
     if (!selectedBoxIds.length) {
       setRecords({ shifts: [], tips: [], expenses: [], bonuses: [], chips: [], taCharges: [], foundMoney: [], movements: [] })
       setError('')
@@ -171,7 +176,7 @@ function Statistics({ data }) {
       .then(result => { if (active) setRecords(result) })
       .catch(reason => { if (active) setError(reason.message || 'No se pudieron cargar las estadísticas.') })
     return () => { active = false }
-  }, [from, to, selectedBoxIds])
+  }, [from, to, selectedBoxIds, activeView])
 
   const rows = useMemo(() => records ? makeStatisticsRows(records, boxes) : [], [records, boxes])
   const groupedRows = useMemo(() => ({
@@ -288,15 +293,23 @@ function Statistics({ data }) {
 
   return <main className="statistics-page">
     <section className="panel statistics-toolbar">
-      <div className="statistics-toolbar-heading"><h2><BarChart3 size={18} /> Estadísticas</h2><span>{rows.length} turnos dentro del período</span></div>
+      <div className="statistics-toolbar-heading">
+        <h2><BarChart3 size={18} /> Estadísticas</h2>
+        <span>{activeView === 'operational' ? `${rows.length} turnos dentro del período` : 'Resumen demostrativo de actividad por plataforma'}</span>
+        <div className="statistics-view-tabs" role="tablist" aria-label="Tipo de estadísticas">
+          <button type="button" role="tab" aria-selected={activeView === 'operational'} className={activeView === 'operational' ? 'active' : ''} onClick={() => setActiveView('operational')}>Operativas</button>
+          <button type="button" role="tab" aria-selected={activeView === 'platforms'} className={activeView === 'platforms' ? 'active' : ''} onClick={() => setActiveView('platforms')}>Plataformas</button>
+        </div>
+      </div>
       <div className="statistics-toolbar-controls">
-        <div className="statistics-toolbar-selection"><div className="statistics-boxes"><strong>Cajas</strong>{boxes.map(box => <label key={box.id} style={{ color: accentForBox(box) }}><input type="checkbox" checked={selectedBoxIds.includes(box.id)} onChange={() => toggle(selectedBoxIds, setSelectedBoxIds, box.id)} />{box.nombre}</label>)}</div><label className="statistics-combined"><input type="checkbox" checked={combined} onChange={event => setCombined(event.target.checked)} /> Suma seleccionadas</label></div>
+        <div className="statistics-toolbar-selection"><div className="statistics-boxes"><strong>Cajas</strong>{boxes.map(box => <label key={box.id} style={{ color: accentForBox(box) }}><input type="checkbox" checked={selectedBoxIds.includes(box.id)} onChange={() => toggle(selectedBoxIds, setSelectedBoxIds, box.id)} />{box.nombre}</label>)}</div>{activeView === 'operational' && <label className="statistics-combined"><input type="checkbox" checked={combined} onChange={event => setCombined(event.target.checked)} /> Suma seleccionadas</label>}</div>
         <div className="statistics-toolbar-filters"><div className="statistics-dates"><label>Desde<input type="datetime-local" value={from} onChange={event => setFrom(event.target.value)} /></label><label>Hasta<input type="datetime-local" value={to} onChange={event => setTo(event.target.value)} /></label></div><div className="statistics-shortcuts">{[['today', 'Hoy'], ['yesterday', 'Ayer'], ['week', 'Semana actual'], ['month', 'Mes actual'], ['previous', 'Mes anterior']].map(([key, label]) => <button type="button" key={key} onClick={() => setShortcut(key)}>{label}</button>)}</div></div>
       </div>
     </section>
-    {error && <section className="panel statistics-error"><strong>No se pudieron cargar las estadísticas</strong><span>{error}</span></section>}
-    {!error && !records && <section className="panel statistics-loading">Cargando estadísticas…</section>}
-    {records && alignedSets.map(set => <section className="statistics-box-section" key={set.label} style={{ '--stats-accent': set.color }}>
+    {activeView === 'platforms' && <PlatformStatistics boxes={boxes} platforms={platforms} colors={colors} selectedBoxIds={selectedBoxIds} from={from} to={to} />}
+    {activeView === 'operational' && error && <section className="panel statistics-error"><strong>No se pudieron cargar las estadísticas</strong><span>{error}</span></section>}
+    {activeView === 'operational' && !error && !records && <section className="panel statistics-loading">Cargando estadísticas…</section>}
+    {activeView === 'operational' && records && alignedSets.map(set => <section className="statistics-box-section" key={set.label} style={{ '--stats-accent': set.color }}>
       <h2 className="statistics-box-title">{set.label}</h2>
       <section className="statistics-grid">{set.summaries.map(group => <article className={`panel statistics-shift ${group.label === 'Total' ? 'statistics-total' : ''}`} key={`${set.label}-${group.label}`}>
         <header className="statistics-shift-head"><h2>{group.label}</h2><span>{group.rows.length} turnos</span></header>
@@ -324,11 +337,11 @@ function Statistics({ data }) {
         </div>
       </article>)}</section>
     </section>)}
-    {records && <section className="statistics-visuals">
+    {activeView === 'operational' && records && <section className="statistics-visuals">
       <section className="panel statistics-chart"><div className="statistics-chart-head"><div><h2>Comparativa por turno</h2><span>Seleccioná una métrica y una barra</span></div><select value={metric} onChange={event => { setMetric(event.target.value); setSelectedBar('') }}>{chartMetrics.map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></div><div className="statistics-bars">{chartRows.map(row => <button type="button" className={selectedBar === row.label ? 'selected' : ''} key={row.label} onClick={() => setSelectedBar(row.label)}><span className="statistics-bar-value">{currency.format(row.value)}</span><i style={{ height: `${Math.max(4, Math.abs(row.value) / maxChart * 150)}px` }} /><small>{row.label}</small></button>)}</div>{selectedBar && <p className="statistics-chart-detail">{selectedBar}: <b>{currency.format(chartRows.find(row => row.label === selectedBar)?.value || 0)}</b></p>}</section>
       <section className="panel statistics-tips"><div className="statistics-chart-head"><div><h2>Totalizador de propinas</h2><span>Resumen para el período y cajas seleccionados</span></div><Coins size={18} /></div><div className="statistics-tip-total"><span>Total de propinas</span><strong>{currency.format(grandTotal.tips || 0)}</strong></div><div className="statistics-tip-fields"><label>Empleados<input type="number" min="1" value={employees} onChange={event => setEmployees(Math.max(1, number(event.target.value)))} /></label><label>Propinas c/u<strong>{currency.format((grandTotal.tips || 0) / Math.max(1, employees))}</strong></label><label>% proporcional<input type="number" min="0" max="100" value={percent} onChange={event => setPercent(Math.min(100, Math.max(0, number(event.target.value))))} /></label><label>Proporcional c/u<strong>{currency.format((grandTotal.tips || 0) / Math.max(1, employees) * percent / 100)}</strong></label></div></section>
     </section>}
-    {records && <section className="panel bonus-analysis-panel">
+    {activeView === 'operational' && records && <section className="panel bonus-analysis-panel">
       <div className="bonus-analysis-head"><div><h2><Gift size={18} /> Análisis de bonos netos</h2><span>{bonusRows.length} movimientos · {dailyRows.length} días · período y cajas tomados de arriba</span></div><div className="bonus-analysis-head-actions"><strong>{formattedBonus(bonusTotal)}</strong><button className="bonus-analysis-copy" type="button" onClick={copyBonusTable}><Copy size={14} /> Copiar como tabla</button><span className="bonus-analysis-copy-status" role="status" aria-live="polite">{bonusCopyStatus}</span></div></div>
       <div className="bonus-analysis-filters">
         <div className="bonus-analysis-filter-group"><span>Días de la semana</span><div>{weekdays.map((day, index) => <label key={day}><input type="checkbox" checked={bonusDays.includes(index)} onChange={() => toggle(bonusDays, setBonusDays, index)} />{day.slice(0, 3)}</label>)}</div></div>
