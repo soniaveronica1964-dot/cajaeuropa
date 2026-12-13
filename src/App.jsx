@@ -710,6 +710,8 @@ function App() {
   const canNavigateToPreviousShift = shiftHistoryIndex >= 0 && shiftHistoryIndex < shiftHistory.length - 1
   const canNavigateToNextShift = shiftHistoryIndex > 0
   const isReadOnlyShift = Boolean(shift && !shift.abierto)
+  const isReadOnlyHistoryControl = target => target instanceof Element
+    && Boolean(target.closest('.history-view-trigger, .history-view-dialog .modal-close'))
   const shiftName = shift?.dias_turno?.nombre ?? 'Sin turno abierto'
   const shiftTime = shift?.dias_turno ? `${shift.dias_turno.hora_inicio.slice(0, 5)} - ${shift.dias_turno.hora_fin.slice(0, 5)}` : '--:-- - --:--'
   const selectedBox = appData?.boxes?.find(boxItem => String(boxItem.id) === String(selectedBoxId))
@@ -1083,14 +1085,41 @@ function App() {
 
         <main className="main-content">
           <fieldset
-            className="main-content-fieldset"
-            disabled={isReadOnlyShift && view !== 'settings'}
+            className={`main-content-fieldset${isReadOnlyShift && view !== 'settings' ? ' is-read-only' : ''}`}
+            aria-disabled={isReadOnlyShift && view !== 'settings'}
             onClickCapture={(event) => {
               if (!isReadOnlyShift || view === 'settings') return
+              if (isReadOnlyHistoryControl(event.target)) return
               event.preventDefault()
               event.stopPropagation()
             }}
             onKeyDownCapture={(event) => {
+              if (!isReadOnlyShift || view === 'settings') return
+              if (isReadOnlyHistoryControl(event.target)) return
+              if (event.key === 'Tab' && event.target instanceof Element && event.target.closest('.history-view-dialog')) return
+              event.preventDefault()
+              event.stopPropagation()
+            }}
+            onBeforeInputCapture={(event) => {
+              if (!isReadOnlyShift || view === 'settings') return
+              event.preventDefault()
+              event.stopPropagation()
+            }}
+            onChangeCapture={(event) => {
+              if (!isReadOnlyShift || view === 'settings') return
+              event.preventDefault()
+              event.stopPropagation()
+            }}
+            onInputCapture={(event) => {
+              if (!isReadOnlyShift || view === 'settings') return
+              event.preventDefault()
+              event.stopPropagation()
+            }}
+            onBlurCapture={(event) => {
+              if (!isReadOnlyShift || view === 'settings' || isReadOnlyHistoryControl(event.target)) return
+              event.stopPropagation()
+            }}
+            onPasteCapture={(event) => {
               if (!isReadOnlyShift || view === 'settings') return
               event.preventDefault()
               event.stopPropagation()
@@ -2633,7 +2662,7 @@ function BonusList({ shiftId, shift, rows, onSaved, onCreated, setToast }) {
       </label>
       <button type="button" className={`bonus-mode-button bonus-type-${mode}`} title={`Tipo: ${bonusTypeLabels[mode]}. Cambiar tipo`} aria-label={`Tipo de bono: ${bonusTypeLabels[mode]}`} onClick={cycleMode}><ArrowLeftRight size={14} /></button>
       <button type="button" className="icon-button bonus-placeholder-button" title="Agregar bono manual próximamente" aria-label="Agregar bono manual próximamente"><Plus size={14} /></button>
-      <button type="button" className="icon-button" title="Ver bonos del turno" aria-label="Ver bonos del turno" onClick={() => setHistoryOpen(true)}><Eye size={14} /></button>
+      <button type="button" className="icon-button history-view-trigger" title="Ver bonos del turno" aria-label="Ver bonos del turno" onClick={() => setHistoryOpen(true)}><Eye size={14} /></button>
     </div>
     <div className="bonus-recent-list">
       <small className="bonus-recent-heading">Últimos 5 bonos</small>
@@ -3112,7 +3141,7 @@ function BonusHistoryModal({ bonuses, shift, onClose, onSaved, onDeleted, setToa
   }, { granted: 0, recovered: 0, publicity: 0 })
   const net = totals.granted - totals.recovered + totals.publicity
   return <div className="modal-backdrop bonus-history-backdrop" onClick={onClose}>
-    <section className={`bonus-history-modal ${editableAmounts ? 'bonus-history-modal-detailed' : ''}`} role="dialog" aria-modal="true" aria-label="Bonos del turno" onClick={(event) => event.stopPropagation()}>
+    <section className={`bonus-history-modal history-view-dialog ${editableAmounts ? 'bonus-history-modal-detailed' : ''}`} role="dialog" aria-modal="true" aria-label="Bonos del turno" onClick={(event) => event.stopPropagation()}>
       <header><div><h2>{editableAmounts ? 'Bonos' : 'Bonos del turno'}</h2><span>{editableAmounts ? `Bonos: ${counts.granted} Otorgados | ${counts.recovered} Recuperados | ${counts.publicity} Publicidad` : 'Revisá y editá los registros del turno'}</span></div><button type="button" className="modal-close" title="Cerrar" aria-label="Cerrar" onClick={onClose}><X size={17} /></button></header>
       <div className="bonus-history-scroll"><BonusHistoryContent bonuses={bonuses} shift={shift} onSaved={onSaved} onDeleted={onDeleted} setToast={setToast} editableAmounts={editableAmounts} /></div>
       <footer className={showTotals ? 'bonus-history-modal-footer' : ''}>
@@ -3913,7 +3942,7 @@ function MovementCard({ title, kind, shiftId, options = [], icon: Icon, amount, 
     }
   }
   return <section className={`panel operation-card movement-card movement-card-${kind}`}>
-    <PanelTitle icon={Icon} title={title} action={<div className="operation-panel-actions"><small>{rows.length} registros</small><button className="icon-button" type="button" title={`Ver ${title.toLowerCase()}`} aria-label={`Ver ${title.toLowerCase()}`} onClick={() => setHistoryOpen(true)}><Eye size={15} /></button></div>} />
+    <PanelTitle icon={Icon} title={title} action={<div className="operation-panel-actions"><small>{rows.length} registros</small><button className="icon-button history-view-trigger" type="button" title={`Ver ${title.toLowerCase()}`} aria-label={`Ver ${title.toLowerCase()}`} onClick={() => setHistoryOpen(true)}><Eye size={15} /></button></div>} />
     <form className="operation-form" onSubmit={(event) => { event.preventDefault(); add() }}>
       {kind === 'expenses'
         ? <select aria-label="Tipo de gasto" value={typeId} onChange={(event) => setTypeId(event.target.value)} disabled={saving || !options.length}>
@@ -4026,7 +4055,7 @@ function ExpenseHistoryModal({ rows, options, onClose, onSaved, setToast }) {
   }
 
   return <div className="modal-backdrop expense-history-backdrop" onClick={() => !saving && !savingId && onClose()}>
-    <section className="bonus-history-modal expense-history-modal" role="dialog" aria-modal="true" aria-label="Gastos del turno" onClick={event => event.stopPropagation()}>
+    <section className="bonus-history-modal expense-history-modal history-view-dialog" role="dialog" aria-modal="true" aria-label="Gastos del turno" onClick={event => event.stopPropagation()}>
       <header>
         <div><h2><FileText size={16} /> Gastos del turno</h2><span>Editá los datos completos de cada movimiento.</span></div>
         <button className="modal-close" type="button" title="Cerrar" aria-label="Cerrar" onClick={onClose} disabled={saving || Boolean(savingId)}><X size={17} /></button>
@@ -4133,7 +4162,7 @@ function OperationHistoryModal({ title, items, onClose, onSaveItem, onDeleteItem
   }
 
   return <div className="modal-backdrop operation-history-backdrop" onClick={() => !saving && !savingId && onClose()}>
-    <section className="bonus-history-modal operation-history-modal" role="dialog" aria-modal="true" aria-label={title} onClick={event => event.stopPropagation()}>
+    <section className="bonus-history-modal operation-history-modal history-view-dialog" role="dialog" aria-modal="true" aria-label={title} onClick={event => event.stopPropagation()}>
       <header>
         <div><h2><Eye size={16} /> {title}</h2><span>{items.length} registros</span></div>
         <button className="modal-close" type="button" title="Cerrar" aria-label="Cerrar" onClick={onClose} disabled={saving || Boolean(savingId)}><X size={17} /></button>
@@ -4257,7 +4286,7 @@ function BonusOperationCard({ shiftId, shift, rows, onSaved, onCreated, setToast
   return <section className="panel operation-card operation-bonus-card">
     <PanelTitle icon={Gift} title="Bonos" meta={`Bonos: ${grantedCount} Otorgados | ${recoveredCount} Recuperados | ${publicityCount} Publicidad`} action={<div className="operation-panel-actions">
       <button className="icon-button bonus-placeholder-button" type="button" title="Agregar bono manual próximamente" aria-label="Agregar bono manual próximamente"><Plus size={15} /></button>
-      <button className="icon-button" type="button" title="Ver bonos del turno" aria-label="Ver bonos del turno" onClick={() => setHistoryOpen(true)}><Eye size={15} /></button>
+      <button className="icon-button history-view-trigger" type="button" title="Ver bonos del turno" aria-label="Ver bonos del turno" onClick={() => setHistoryOpen(true)}><Eye size={15} /></button>
     </div>} />
     <div className={`bonus-inline-entry bonus-type-${type}`}>
       <label><span>$</span><input aria-label="Monto del bono" inputMode="decimal" placeholder={`Insertar Bono ${bonusTypeLabels[type]}`} value={value} onChange={event => setValue(event.target.value)} onKeyDown={add} /></label>
@@ -4316,7 +4345,7 @@ function TaChargesCard({ shiftId, rows, onSaved, setToast }) {
   }
   const total = rows.reduce((sum, row) => sum + Number(row.monto || 0), 0)
   return <section className="panel operation-card operation-ta-charges">
-    <PanelTitle icon={Banknote} title="Cargas T.A." action={<div className="operation-panel-actions"><small>{rows.length} registros</small><button className="icon-button" type="button" title="Ver cargas T.A." aria-label="Ver cargas T.A." onClick={() => setHistoryOpen(true)}><Eye size={15} /></button></div>} />
+    <PanelTitle icon={Banknote} title="Cargas T.A." action={<div className="operation-panel-actions"><small>{rows.length} registros</small><button className="icon-button history-view-trigger" type="button" title="Ver cargas T.A." aria-label="Ver cargas T.A." onClick={() => setHistoryOpen(true)}><Eye size={15} /></button></div>} />
     <form className="operation-form" onSubmit={add}>
       <input aria-label="Usuario" placeholder="Usuario" value={user} onChange={event => setUser(event.target.value)} disabled={saving} />
       <input aria-label="Monto de carga T.A." inputMode="decimal" placeholder="$ Monto" value={value} onChange={event => setValue(event.target.value)} disabled={saving} />
@@ -4385,7 +4414,7 @@ function FoundMoneyCard({ accounts, rows, onSaved, setToast }) {
   }
   const total = rows.reduce((sum, row) => sum + Number(row.monto || 0), 0)
   return <section className="panel operation-card operation-found-money">
-    <PanelTitle icon={Search} title="Dinero encontrado" action={<div className="operation-panel-actions"><small>{rows.length} registros</small><button className="icon-button" type="button" title="Ver dinero encontrado" aria-label="Ver dinero encontrado" onClick={() => setHistoryOpen(true)}><Eye size={15} /></button></div>} />
+    <PanelTitle icon={Search} title="Dinero encontrado" action={<div className="operation-panel-actions"><small>{rows.length} registros</small><button className="icon-button history-view-trigger" type="button" title="Ver dinero encontrado" aria-label="Ver dinero encontrado" onClick={() => setHistoryOpen(true)}><Eye size={15} /></button></div>} />
     <form className="operation-form operation-found-money-form" onSubmit={add}>
       <select aria-label="Titular donde se encontró dinero" value={selectedHolderId} onChange={event => { setHolderId(event.target.value); setWalletId('') }} disabled={saving || !holders.length}>
         <option value="">Titular</option>
@@ -4556,7 +4585,7 @@ function TransferMovementsCard({ shift, boxes, activeTurns, activeTurnAccountLin
     [row.id]: { ...(current[row.id] || defaultTransferDraftFor(row)), ...changes },
   }))
   const saveTransferMovement = async (row, draft) => {
-    if (!transferDrafts[row.id]) return
+    if (!shift.abierto || !transferDrafts[row.id]) return
     const amount = parseLocalizedAmount(draft.amount)
     if (!(amount > 0)) { setToast('Ingresá un monto válido'); return }
     const originTurn = originTurns.find(turn => String(turn.caja_id) === String(draft.fromBoxId))
@@ -4598,6 +4627,7 @@ function TransferMovementsCard({ shift, boxes, activeTurns, activeTurnAccountLin
     }
   }
   const removeTransferMovement = async row => {
+    if (!shift.abierto) return
     if (!window.confirm('¿Querés borrar este movimiento entre cajas? Esta acción no se puede deshacer.')) return
     setDeletingMovementId(row.id)
     try {
@@ -4615,9 +4645,9 @@ function TransferMovementsCard({ shift, boxes, activeTurns, activeTurnAccountLin
   }
   const renderHistoryRows = movementRows => movementRows.length
     ? movementRows.map(row => {
-      const editable = shift.abierto
-        && String(row.turno_id) === String(shift.id)
+      const isOwnMovement = String(row.turno_id) === String(shift.id)
         && row.tarea_x_turno_id == null
+      const editable = shift.abierto && isOwnMovement
       const busy = savingMovementId != null || deletingMovementId != null
       const draft = transferDraftFor(row)
       const originTurn = originTurns.find(turn => String(turn.caja_id) === String(draft.fromBoxId))
@@ -4649,11 +4679,13 @@ function TransferMovementsCard({ shift, boxes, activeTurns, activeTurnAccountLin
             <time>{new Date(row.fecha_hora_creacion).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</time>
             <span>{movementLabel(row)}</span>
             <b>{money.format(row.monto)}</b>
+            {isOwnMovement && <button className="delete-button transfer-history-delete" type="button" title="Eliminar movimiento entre cajas" aria-label="Eliminar movimiento entre cajas" onClick={() => removeTransferMovement(row)} disabled><Trash2 size={13} /></button>}
           </div>}
       </div>
     })
     : <p className="transfer-history-empty">Sin movimientos registrados.</p>
   const editSavingsMovement = row => {
+    if (!shift.abierto || String(row.turno_id) !== String(shift.id) || row.tarea_x_turno_id != null) return
     const account = savingsAccounts.find(item => String(item.id) === String(row.cuenta_x_turno_id))
     setEditingSavingsId(row.id)
     setSavingsDraft({
@@ -4666,6 +4698,7 @@ function TransferMovementsCard({ shift, boxes, activeTurns, activeTurnAccountLin
   }
   const saveSavingsMovement = async (event, row) => {
     event.preventDefault()
+    if (!shift.abierto || String(row.turno_id) !== String(shift.id) || row.tarea_x_turno_id != null) return
     const amount = parseLocalizedAmount(savingsDraft?.amount)
     if (!(amount > 0)) { setToast('Ingresá un monto válido'); return }
     const account = savingsAccounts.find(item => (
@@ -4696,6 +4729,7 @@ function TransferMovementsCard({ shift, boxes, activeTurns, activeTurnAccountLin
     }
   }
   const removeSavingsMovement = async row => {
+    if (!shift.abierto || String(row.turno_id) !== String(shift.id) || row.tarea_x_turno_id != null) return
     if (!window.confirm('¿Querés borrar este movimiento de ahorro? Esta acción no se puede deshacer.')) return
     setDeletingMovementId(row.id)
     try {
@@ -4714,7 +4748,8 @@ function TransferMovementsCard({ shift, boxes, activeTurns, activeTurnAccountLin
   }
   const renderSavingsHistoryRows = () => savingsRows.length
     ? savingsRows.map(row => {
-      const editing = String(editingSavingsId) === String(row.id)
+      const ownsMovement = String(row.turno_id) === String(shift.id) && row.tarea_x_turno_id == null
+      const editing = shift.abierto && ownsMovement && String(editingSavingsId) === String(row.id)
       const editWallets = savingsAccounts.filter(account => (
         savingsAccountHolderId(account) === String(savingsDraft?.holderId ?? '')
       ))
@@ -4726,8 +4761,8 @@ function TransferMovementsCard({ shift, boxes, activeTurns, activeTurnAccountLin
           <b>{money.format(row.monto)}</b>
           {row.tarea_x_turno_id == null
             ? <>
-              <button className="icon-button" type="button" title="Editar movimiento de ahorro" aria-label="Editar movimiento de ahorro" onClick={() => editSavingsMovement(row)} disabled={busy}><Pencil size={13} /></button>
-              <button className="delete-button" type="button" title="Eliminar movimiento de ahorro" aria-label="Eliminar movimiento de ahorro" onClick={() => removeSavingsMovement(row)} disabled={busy}><Trash2 size={13} /></button>
+              <button className="icon-button" type="button" title="Editar movimiento de ahorro" aria-label="Editar movimiento de ahorro" onClick={() => editSavingsMovement(row)} disabled={busy || !shift.abierto || !ownsMovement}><Pencil size={13} /></button>
+              <button className="delete-button" type="button" title="Eliminar movimiento de ahorro" aria-label="Eliminar movimiento de ahorro" onClick={() => removeSavingsMovement(row)} disabled={busy || !shift.abierto || !ownsMovement}><Trash2 size={13} /></button>
             </>
             : <small className="task-linked-movement-label">Tarea</small>}
         </div>
@@ -4772,7 +4807,7 @@ function TransferMovementsCard({ shift, boxes, activeTurns, activeTurnAccountLin
       meta={`${rows.length} registros`}
       action={<div className="operation-panel-actions">
         <label className="savings-toggle"><span>Movimientos de ahorro</span><input type="checkbox" checked={savings} onChange={event => toggleSavings(event.target.checked)} disabled={saving} /></label>
-        <button className="icon-button" type="button" title="Ver todos los movimientos" aria-label="Ver todos los movimientos" onClick={() => setHistoryOpen(true)}><Eye size={15} /></button>
+        <button className="icon-button history-view-trigger" type="button" title="Ver todos los movimientos" aria-label="Ver todos los movimientos" onClick={() => setHistoryOpen(true)}><Eye size={15} /></button>
       </div>}
     />
     {savings
@@ -4815,7 +4850,7 @@ function TransferMovementsCard({ shift, boxes, activeTurns, activeTurnAccountLin
       {!rows.length && <EmptyInline text="Sin movimientos todavía." />}
     </div>
     {historyOpen && <div className="modal-backdrop operation-history-backdrop" onClick={() => setHistoryOpen(false)}>
-      <section className="bonus-history-modal operation-history-modal transfer-history-modal" role="dialog" aria-modal="true" aria-label="Todos los movimientos" onClick={event => event.stopPropagation()}>
+      <section className="bonus-history-modal operation-history-modal transfer-history-modal history-view-dialog" role="dialog" aria-modal="true" aria-label="Todos los movimientos" onClick={event => event.stopPropagation()}>
         <header>
           <div><h2><Eye size={16} /> Todos los movimientos</h2><span>{rows.length} registros</span></div>
           <button className="modal-close" type="button" title="Cerrar" aria-label="Cerrar" onClick={() => setHistoryOpen(false)}><X size={17} /></button>
