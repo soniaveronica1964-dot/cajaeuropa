@@ -201,7 +201,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   box-shadow: 0 7px 22px rgba(0, 0, 0, .16), inset 0 1px rgba(255, 255, 255, .08);
   color: var(--accent);
 }
-.auth-brand-mark img { width: 23px; height: 23px; object-fit: contain; }
 .auth-brand strong { display: block; color: #f0f5f4; font-size: 15px; font-weight: 800; letter-spacing: .025em; }
 .auth-brand span { display: block; margin-top: 4px; color: #8fa3a3; font: 8px 'DM Mono', monospace; letter-spacing: .17em; }
 .auth-art { position: relative; display: grid; flex: 1; min-height: 235px; place-items: center; }
@@ -222,7 +221,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   color: #8be0d5;
   transform: rotate(-7deg);
 }
-.auth-art-icon img { width: 60px; height: 60px; object-fit: contain; transform: rotate(7deg); }
+.auth-art-icon svg { filter: drop-shadow(0 3px 12px rgba(114, 215, 202, .22)); transform: rotate(7deg); }
 .auth-art-dot { position: absolute; z-index: 1; width: 8px; height: 8px; border: 2px solid #172426; border-radius: 50%; background: var(--accent); box-shadow: 0 0 14px rgba(114, 215, 202, .65); }
 .auth-art-dot-one { top: 26%; right: 24%; }
 .auth-art-dot-two { bottom: 23%; left: 25%; width: 6px; height: 6px; opacity: .65; }
@@ -307,7 +306,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .auth-art-orbit-outer { width: 200px; height: 130px; }
   .auth-art-orbit-inner { width: 160px; height: 102px; }
   .auth-art-icon { width: 90px; height: 90px; border-radius: 25px; }
-  .auth-art-icon img { width: 50px; height: 50px; }
+  .auth-art-icon svg { width: 46px; height: 46px; }
   .auth-aside-copy { padding-top: 29px; padding-bottom: 0; }
   .auth-aside-copy h2 { margin: 9px 0 5px; font-size: 24px; }
   .auth-aside-copy p { max-width: 230px; font-size: 10px; }

@@ -70,14 +70,14 @@ function AuthGate() {
     <section className="auth-layout">
       <aside className="auth-aside">
         <div className="auth-brand">
-          <div className="auth-brand-mark"><img src="/favicon.png" alt="" /></div>
+          <div className="auth-brand-mark"><Landmark size={21} strokeWidth={1.7} /></div>
           <div><strong>Caja Europa</strong><span>CONTROL OPERATIVO</span></div>
         </div>
         <div className="auth-art" aria-hidden="true">
           <div className="auth-art-orbit auth-art-orbit-outer" />
           <div className="auth-art-orbit auth-art-orbit-inner" />
           <div className="auth-art-glow" />
-          <div className="auth-art-icon"><img src="/favicon.png" alt="" /></div>
+          <div className="auth-art-icon"><Landmark size={62} strokeWidth={1.2} /></div>
           <span className="auth-art-dot auth-art-dot-one" />
           <span className="auth-art-dot auth-art-dot-two" />
         </div>
