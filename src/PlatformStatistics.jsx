@@ -472,6 +472,7 @@ function PlatformStatistics({ boxes, platforms = [], colors = [], selectedBoxIds
       </div>}
       {secondsUntilRequest > 0 && activeJob.status !== 'completed' && <small className="platform-job-countdown">Próxima petición en {secondsUntilRequest} s</small>}
       {activeJob.status === 'failed' && <div className="platform-error" role="alert">{activeJob.error || 'No se pudo completar el reporte.'}</div>}
+      {activeJob.diagnostics && <small className="platform-job-diagnostics">Diagnóstico seguro: HTTP {activeJob.diagnostics.status}{activeJob.diagnostics.server ? ` · ${activeJob.diagnostics.server}` : ''}{activeJob.diagnostics.cfRay ? ` · CF-Ray ${activeJob.diagnostics.cfRay}` : ''}</small>}
       {jobError && <div className="platform-error" role="alert">{jobError}</div>}
       {jobError && activeJob.status !== 'failed' && <button type="button" className="platform-job-button" onClick={resumeRunner}>Reanudar proceso</button>}
       {['estimating', 'running'].includes(activeJob.status) && jobMatchesCurrent && <button type="button" className="platform-job-button secondary" onClick={cancelSavedJob}>Cancelar reporte</button>}

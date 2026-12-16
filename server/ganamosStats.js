@@ -89,6 +89,7 @@ function statusFromState(row) {
       lockedUntil: row.locked_until,
     },
     error: state.error || null,
+    diagnostics: state.errorDiagnostics || null,
     result: row.status === 'completed' ? state.result : null,
   }
 }
@@ -572,6 +573,7 @@ export async function advanceGanamosStatsJob(user, jobId) {
   } catch (error) {
     state.status = 'failed'
     state.error = error instanceof HttpError ? error.message : 'No se pudo completar una consulta a Ganamos.'
+    state.errorDiagnostics = error instanceof HttpError ? error.diagnostics : null
     state.sessions = {}
     state.pages = {}
     const { data: failed, error: updateError } = await client

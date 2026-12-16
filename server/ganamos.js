@@ -6,9 +6,10 @@ export const GANAMOS_PAGE_SIZE = 100
 export const MAX_GANAMOS_PAGES_PER_DAY = 1000
 
 export class HttpError extends Error {
-  constructor(status, message) {
+  constructor(status, message, diagnostics = null) {
     super(message)
     this.status = status
+    this.diagnostics = diagnostics
   }
 }
 
@@ -61,8 +62,11 @@ export function sendJson(response, status, value) {
 export function sendError(response, error) {
   const status = error instanceof HttpError ? error.status : 500
   const message = error instanceof HttpError ? error.message : 'No se pudo completar la operación de Ganamos.'
-  if (status === 500) console.error('Ganamos API failure:', error?.message || 'Unknown error')
-  sendJson(response, status, { error: message })
+  if (status === 500 || error?.diagnostics) console.error('Ganamos API failure:', error?.diagnostics || error?.message || 'Unknown error')
+  sendJson(response, status, {
+    error: message,
+    ...(error instanceof HttpError && error.diagnostics ? { diagnostics: error.diagnostics } : {}),
+  })
 }
 
 function encryptionKey() {
@@ -142,12 +146,13 @@ export async function loginGanamos(username, password) {
     signal: AbortSignal.timeout(15000),
   })
   if (!response.ok) {
-    console.warn('Ganamos login rejected:', {
+    const diagnostics = {
       status: response.status,
       server: response.headers.get('server') || null,
       cfRay: response.headers.get('cf-ray') || null,
-    })
-    throw new HttpError(502, `Ganamos rechazó el inicio de sesión (HTTP ${response.status}).`)
+    }
+    console.error('Ganamos login rejected:', diagnostics)
+    throw new HttpError(502, `Ganamos rechazó el inicio de sesión (HTTP ${response.status}).`, diagnostics)
   }
   let result
   try {

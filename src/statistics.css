@@ -420,7 +420,8 @@
 .platform-job-heading > div { display: grid; gap: 4px; }
 .platform-job-heading strong { color: #dcebe5; font-size: 11px; }
 .platform-job-heading span,
-.platform-job-countdown { color: var(--stats-muted); font-size: 9px; }
+.platform-job-countdown,
+.platform-job-diagnostics { color: var(--stats-muted); font-size: 9px; }
 .platform-job-heading .platform-job-count { color: #9cdbbc; font: 10px "DM Mono", monospace; white-space: nowrap; }
 .platform-job-progress { position: relative; height: 7px; overflow: hidden; border-radius: 999px; background: #10191a; }
 .platform-job-progress i { display: block; height: 100%; border-radius: inherit; background: #77d7af; transition: width 180ms ease; }
