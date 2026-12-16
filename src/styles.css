@@ -4169,6 +4169,23 @@ input[type="time"] { color-scheme: dark; }
 }
 .historical-shift-message.is-error { padding: 18px; color: var(--red); }
 .historical-shift-modal > footer { justify-content: flex-end; border-top: 1px solid var(--line); }
+.historical-shift-modal > footer > .ghost-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+}
+.historical-shift-modal > footer > .ghost-button:hover {
+  border-color: var(--line-strong);
+  background: var(--accent-soft);
+  color: var(--text);
+}
 .modal-icon {
   display: inline-grid;
   place-items: center;
