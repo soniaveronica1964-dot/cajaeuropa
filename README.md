@@ -13,20 +13,6 @@ npm run dev
 
 La aplicación funciona con datos demo sin configuración adicional. Para conectar Supabase, copiá `.env.example` como `.env.local` y completá `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. En Vercel también se admiten opcionalmente `CAJACELTA_VITE_PUBLIC_SUPABASE_URL` y `CAJACELTA_VITE_PUBLIC_SUPABASE_ANON_KEY`; si están definidas las variables estándar, estas tienen prioridad.
 
-### Estadísticas de Ganamos
-
-La vista **Estadísticas → Plataformas** consulta Ganamos en GMT 0. Como el historial detallado admite un día por consulta, la aplicación recorre los días del período actual y del período comparativo, pidiendo secuencialmente páginas de 100 registros. Clasifica `operation: 0` como depósito, `1` como retiro y `2` como bono. Los bonos de Ganamos se comparan con la suma de bonos no recuperados de Caja por caja; Caja no asigna actualmente cada bono a una plataforma individual.
-
-Para habilitar esta integración en una base existente:
-
-1. Ejecutá `supabase_ganamos_platform_user_id.sql` en Supabase.
-2. En **Configuración → Plataformas**, ingresá el ID de usuario/agente de Ganamos en cada plataforma Ganamos que corresponda.
-3. En **Supabase → Authentication → Users**, creá las cuentas de los operadores autorizados.
-4. En las variables de entorno server-side del proyecto Vercel, creá una variable `GANAMOS_SESSION_CAJA_<ID_CAJA>` por cada caja, con el valor de la cookie `session` vigente para esa caja (solo el valor, sin el prefijo `session=`). Por ejemplo, si el ID de una caja es `12`, el nombre será `GANAMOS_SESSION_CAJA_12`. Configurá también `GANAMOS_ALLOWED_EMAILS` con los correos autorizados separados por comas. La función necesita además `SUPABASE_URL` y `SUPABASE_ANON_KEY`; si ya existen `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` en Vercel, puede reutilizarlas.
-5. Volvé a desplegar Vercel. El acceso a Ganamos se valida mediante Supabase Auth y la lista explícita de correos autorizados; la cookie de Ganamos solo se lee en la función server-side y nunca se envía al navegador.
-
-Guardá cada `GANAMOS_SESSION_CAJA_<ID_CAJA>` únicamente como variable protegida de Vercel. No agregues credenciales al repositorio, a archivos `.env` compartidos ni a mensajes. Si una sesión de Ganamos vence o se expone, revocala y reemplazá solo la variable de esa caja en Vercel. La autenticación descrita protege el endpoint de estadísticas de Ganamos; no cambia el modelo de acceso existente para el resto de la aplicación.
-
 ### Actualización automática de bonos y fichas
 
 Caja escucha los cambios de bonos y fichas del turno abierto mediante Supabase Realtime y vuelve a consultar únicamente esos datos. Para habilitarlo en cada proyecto Supabase, ejecutá `supabase_realtime_sync.sql` desde SQL Editor. Las políticas RLS también deben permitir que el rol de la aplicación lea las tablas `bonos`, `fichas` y `lineas_bonos`; el script habilita la publicación Realtime, pero no cambia permisos.

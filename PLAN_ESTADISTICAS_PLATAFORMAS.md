@@ -1,31 +1,38 @@
 # Plan: estadísticas de plataformas
 
-## Integración Ganamos implementada
+## Alcance de esta etapa
 
-- La función server-side consulta un día por petición y devuelve una página de hasta 100 registros. El navegador recorre secuencialmente las páginas de los días del período actual y del comparativo.
-- Los movimientos se agrupan en GMT 0: `operation` 0 = depósito/carga, 1 = retiro, 2 = bono. Los códigos desconocidos se advierten y no se suman a esas categorías.
-- Se muestran importes, cantidades, neto, tasas, promedios, comparación con el mismo número de días anterior y detalle diario/horario.
-- Los bonos de Caja se comparan como total de caja contra la suma de Ganamos de sus plataformas configuradas. No se distribuyen entre plataformas individuales.
-- El ID remoto se configura por plataforma y la sesión de Ganamos se selecciona por caja (`GANAMOS_SESSION_CAJA_<ID_CAJA>`). Las sesiones y la lista de operadores autorizados se mantienen en variables server-side de Vercel; el endpoint requiere Supabase Auth.
+- Agregar una vista **Plataformas** dentro de **Estadísticas**, separada de las estadísticas operativas existentes.
+- Usar las cajas y plataformas configuradas en la caja, con sus colores, para construir las tarjetas.
+- Mostrar tarjetas por plataforma, subtotales por caja y un total general. Permitir alternar entre el detalle por plataforma y los totales por caja.
+- Incluir filtros de período y cajas, comparación con el período inmediatamente anterior de igual duración, importes, cantidad de operaciones, porcentajes y una tabla diaria.
+- Ofrecer una vista horaria identificada claramente como ilustrativa.
+- Usar datos generados localmente solo para presentar y revisar la interfaz. Esta vista no consulta servicios de plataformas ni usa sus respuestas.
 
-## Configuración requerida para producción
+## Modelo visual y definiciones
 
-1. Aplicar `supabase_ganamos_platform_user_id.sql` a las bases existentes.
-2. Crear los operadores autorizados en Supabase Auth y definir `GANAMOS_ALLOWED_EMAILS` en Vercel.
-3. Configurar una variable `GANAMOS_SESSION_CAJA_<ID_CAJA>` protegida por cada caja; nunca copiar sesiones al frontend, al repositorio ni al chat.
-4. Completar el ID de usuario/agente en cada plataforma Ganamos de **Configuración → Plataformas**.
+- **Neto:** depósitos menos retiros; un resultado positivo representa la diferencia a favor antes de otros conceptos.
+- **Retorno:** retiros divididos por depósitos.
+- **Margen:** neto dividido por depósitos.
+- **Bonos de plataforma:** importe y cantidad que, en la futura integración, informará la plataforma.
+- **Bonos registrados en caja:** importe que, en la futura integración, se obtenga de los registros de bonos de la caja para el mismo período y caja.
+- **Diferencia de bonos:** bonos de plataforma menos bonos de caja. La coincidencia se calcula en relación con el total de la plataforma.
+- **Período anterior:** mismo número de días inmediatamente anterior al comienzo del período elegido. Los porcentajes de variación comparan cada importe con ese período; si el valor previo es cero, no se presenta una variación porcentual engañosa.
 
-## Próximos pasos
+## Próxima etapa: integración de datos
 
-1. Validar que los totales calculados desde las operaciones 0/1/2 concuerden con el informe financiero de Ganamos para días conocidos y confirmar el tratamiento de bonos.
-2. Revisar tiempos y límites para rangos largos; añadir caché server-side si hace falta.
-3. Integrar Multipanel cuando estén disponibles sus endpoints, respuestas de ejemplo y reglas de fecha/estado.
-4. Mantener la comparación de bonos por caja hasta que Caja disponga de una asociación explícita entre cada bono otorgado y su plataforma.
+1. Reunir las respuestas JSON y los ejemplos reales de consultas de Ganamos y Multipanel, incluidos sus filtros de fechas, paginación, zona horaria, límites y significado de cada importe/estado.
+2. Confirmar si las plataformas devuelven totales agregados por día/hora o si estos deben derivarse de movimientos. No solicitar movimientos individuales si existe un agregado suficiente.
+3. Definir, con la configuración de caja, cómo se identifica cada cuenta/plataforma remota y dónde se guardan esos identificadores. Mantener secretos y credenciales fuera del cliente y del repositorio.
+4. Normalizar las respuestas de cada proveedor a un único formato interno con caja, plataforma, fecha, depósitos, retiros y bonos; documentar redondeos, monedas, estados excluidos y zona horaria.
+5. Leer los bonos de caja con el mismo intervalo y la misma caja de forma comparable. Acordar cómo se tratan ajustes, bonos anulados/recuperados y diferencias de fecha.
+6. Incorporar estados explícitos de carga/error y pruebas con respuestas guardadas de ejemplo antes de activar la integración en producción.
+7. Validar los totales contra cada plataforma para períodos conocidos y habilitar la granularidad horaria solo si la fuente la respalda.
 
-## Criterios de validación
+## Criterios de validación futura
 
 - Cambiar fechas, cajas o plataforma actualiza los subtotales y el total general sin mezclar cajas.
 - El período de comparación tiene la misma duración y termina el día anterior al período actual.
 - Los importes diarios suman los totales del período; netos, porcentajes y diferencias de bonos coinciden con sus definiciones.
-- La consulta diaria completa todas las páginas y no muestra resultados parciales ante errores, cambios en el total o una sesión vencida.
-- Los errores o faltantes se distinguen de un total real igual a cero.
+- La vista por hora se muestra únicamente cuando los datos de origen permiten una interpretación fiable; no se presentan distribuciones estimadas como datos reales.
+- Los errores o faltantes de un proveedor se distinguen de un total real igual a cero.

@@ -627,8 +627,7 @@ CREATE TABLE plataformas (
         ON DELETE CASCADE,
     nombre VARCHAR(100) NOT NULL,
     color_id BIGINT REFERENCES colores(id)
-        ON DELETE SET NULL,
-    ganamos_user_id TEXT
+        ON DELETE SET NULL
 );
 
 CREATE TABLE subplataformas (

@@ -6246,7 +6246,7 @@ function LiveSettings({ data, selectedBoxId, setToast, onSaved, onCloseBox }) {
         .sort((a, b) => a.id - b.id)
         .map((platform) => {
           const color = localData.colors?.find((item) => item.id === platform.color_id)
-          return { id: platform.id, nombre: platform.nombre || 'Plataforma', colorId: platform.color_id, colorHex: color?.hex || null, ganamosUserId: platform.ganamos_user_id || '' }
+          return { id: platform.id, nombre: platform.nombre || 'Plataforma', colorId: platform.color_id, colorHex: color?.hex || null }
         }),
       subplatforms: (localData.subplatforms || [])
         .filter(subplatform => (localData.platforms || []).some(platform => String(platform.id) === String(subplatform.plataforma_id) && String(platform.caja_id) === String(currentBoxId)))
@@ -7032,9 +7032,8 @@ function LiveSettings({ data, selectedBoxId, setToast, onSaved, onCloseBox }) {
       {tab === 'platforms' && <div className="chip-platforms-grid">
         <section className="config-card">
           <div className="config-list-head"><h3>Plataformas</h3><span>{draft.platforms.length} elementos</span></div>
-          <p className="platform-config-note">Para las plataformas Ganamos, ingresá el ID de usuario/agente que aparece en la consulta del historial de pagos. La cookie de acceso se configura solo en Vercel.</p>
           {draft.platforms.map((platform, index) => (
-            <div className="config-list-row box-config-row platform-config-row" key={platform.id || index}>
+            <div className="config-list-row box-config-row" key={platform.id || index}>
               <span className="box-config-dot" style={{ backgroundColor: platform.colorHex || '#879598' }} />
               <input value={platform.nombre} onChange={(event) => setDraft((current) => ({ ...current, platforms: current.platforms.map((item, itemIndex) => itemIndex === index ? { ...item, nombre: event.target.value } : item) }))} onBlur={async (event) => {
                 const value = event.target.value.trim()
@@ -7043,13 +7042,6 @@ function LiveSettings({ data, selectedBoxId, setToast, onSaved, onCloseBox }) {
                 if (value === savedName) return
                 await persistUpdate(() => updatePlatform(platform.id, { name: value, colorId: platform.colorId }), 'Plataforma actualizada en Supabase')
               }} placeholder="Nombre de plataforma" />
-              <input className="platform-ganamos-id-input" type="text" inputMode="numeric" pattern="[0-9]*" value={platform.ganamosUserId || ''} onChange={(event) => setDraft((current) => ({ ...current, platforms: current.platforms.map((item, itemIndex) => itemIndex === index ? { ...item, ganamosUserId: event.target.value.replace(/\D/g, '') } : item) }))} onBlur={async (event) => {
-                const value = event.target.value.trim()
-                if (!platform.id) return
-                const savedId = String(data.platforms?.find(item => String(item.id) === String(platform.id))?.ganamos_user_id || '')
-                if (value === savedId) return
-                await persistUpdate(() => updatePlatform(platform.id, { name: platform.nombre, colorId: platform.colorId, ganamosUserId: value }), 'ID de Ganamos actualizado en Supabase')
-              }} placeholder="ID agente Ganamos" aria-label={`ID de Ganamos para ${platform.nombre}`} title="ID de usuario Ganamos para esta plataforma" />
               <ColorSelect value={platform.colorId == null ? '' : String(platform.colorId)} colors={localData.colors || []} ariaLabel={`Color de ${platform.nombre}`} onChange={(colorId) => {
                 const nextColorId = colorId || null
                 const selectedColor = localData.colors?.find((color) => String(color.id) === nextColorId)
