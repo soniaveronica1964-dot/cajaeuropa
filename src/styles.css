@@ -3463,6 +3463,8 @@ input[type="time"] { color-scheme: dark; }
   padding: 8px 0;
   border-bottom: 1px solid rgba(121, 146, 146, 0.18);
 }
+.platform-config-row { grid-template-columns: 10px minmax(110px, 1fr) minmax(110px, .75fr) 130px 28px; }
+.platform-config-note { margin: 0 0 8px; color: var(--muted); font-size: 9px; line-height: 1.5; }
 .box-config-row input,
 .box-config-row select {
   min-width: 0;
@@ -4199,6 +4201,14 @@ input[type="time"] { color-scheme: dark; }
 }
 @media (max-width: 900px) {
   .chip-platforms-grid { grid-template-columns: minmax(0, 1fr); }
+  .platform-config-row { grid-template-columns: 10px minmax(110px, 1fr) minmax(100px, .8fr) 130px 28px; }
+}
+@media (max-width: 700px) {
+  .platform-config-row { grid-template-columns: 10px minmax(0, 1fr) 28px; }
+  .platform-config-row > input:first-of-type,
+  .platform-config-row .platform-ganamos-id-input,
+  .platform-config-row .color-select { grid-column: 2; width: 100%; }
+  .platform-config-row > .delete-button { grid-column: 3; grid-row: 1; }
   .user-settings-grid { grid-template-columns: minmax(0, 1fr); }
   .user-category-config-row { grid-template-columns: 10px minmax(0, 1fr) 28px; }
   .user-category-config-row > input:first-of-type { grid-column: 2; grid-row: 1; }

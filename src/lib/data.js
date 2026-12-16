@@ -125,7 +125,7 @@ export async function loadCurrentShiftData(boxId = null, shiftId = null) {
       query('colores', 'id, nombre, hex'),
       query('app_config', 'id, nombre, icono, imagen, imagen_mini, tema, ver_notas, singleton'),
       query('turnos', 'id, abierto, fecha_hora_inicio, fecha_hora_fin, caja_inicial, caja_final, redondeo, caja_id, dia_turno_id, dias_turno(id, nombre, dia_semana, hora_inicio, hora_fin, cruza_medianoche, tipo_turno_id, tipos_turno(id, nombre, caja_id, cajas(nombre)))', request => request.eq('abierto', true).order('fecha_hora_inicio', { ascending: false })),
-      query('plataformas', 'id, nombre, caja_id, color_id', request => request.order('id', { ascending: true })),
+      query('plataformas', 'id, nombre, caja_id, color_id, ganamos_user_id', request => request.order('id', { ascending: true })),
       query('subplataformas', 'id, nombre, plataforma_id, color_id', request => request.order('id', { ascending: true })),
       query('condiciones_bono', 'id, nombre, plataforma', request => request.order('id', { ascending: true })),
       query('tipos_estado', 'id, nombre, cantidad_porcentaje', request => request.order('id', { ascending: true })),
@@ -189,7 +189,7 @@ export async function loadCurrentShiftData(boxId = null, shiftId = null) {
     loadChipsForShift(shift.id),
     queryBoxScopedEntities('titulares', 'id, nombre, orden_num, is_off', 'titulares_x_caja', 'titular_id', boxId, request => request.order('orden_num', { ascending: true }).order('id', { ascending: true })),
     queryBoxScopedEntities('billeteras', 'id, nombre, orden_num, is_off, tipo_billetera_id, tipos_billetera(nombre, cobros, retiros)', 'billeteras_x_caja', 'billetera_id', boxId, request => request.order('orden_num', { ascending: true }).order('id', { ascending: true })),
-    query('plataformas', 'id, nombre, caja_id, color_id', request => request.order('id', { ascending: true })),
+    query('plataformas', 'id, nombre, caja_id, color_id, ganamos_user_id', request => request.order('id', { ascending: true })),
     query('subplataformas', 'id, nombre, plataforma_id, color_id', request => request.order('id', { ascending: true })),
     query('condiciones_bono', 'id, nombre, plataforma', request => request.order('id', { ascending: true })),
     query('tipos_estado', 'id, nombre, cantidad_porcentaje', request => request.order('id', { ascending: true })),
@@ -392,7 +392,7 @@ export async function loadConfigurationData() {
     query('tipos_billetera', 'id, nombre, cobros, retiros, is_off', request => request.eq('is_off', false).order('id', { ascending: true })),
     query('tipos_cuenta', 'id, nombre, es_compartido, es_deposito, es_publicidad, cobros, retiros, ahorro, is_off', request => request.eq('is_off', false).order('id', { ascending: true })),
     query('tipos_gasto', 'id, nombre, invertir_signo', request => request.order('id', { ascending: true })),
-    query('plataformas', 'id, nombre, caja_id, color_id'),
+    query('plataformas', 'id, nombre, caja_id, color_id, ganamos_user_id'),
     query('condiciones_bono', 'id, nombre, plataforma'),
     query('tipos_estado', 'id, nombre, cantidad_porcentaje', request => request.order('id', { ascending: true })),
     query('estados', 'id, caja_id, nombre, imagen_mini, tipo_estado_id, tipos_estado(nombre, cantidad_porcentaje)'),
@@ -2205,9 +2205,11 @@ export async function createPlatform({ name, colorId = null, boxId }) {
   return data
 }
 
-export async function updatePlatform(id, { name, colorId = null }) {
+export async function updatePlatform(id, { name, colorId = null, ganamosUserId }) {
   requireSupabase()
-  const { data, error } = await supabase.from('plataformas').update({ nombre: name.trim(), color_id: colorId }).eq('id', id).select().single()
+  const updates = { nombre: name.trim(), color_id: colorId }
+  if (ganamosUserId !== undefined) updates.ganamos_user_id = String(ganamosUserId).trim() || null
+  const { data, error } = await supabase.from('plataformas').update(updates).eq('id', id).select().single()
   if (error) throw error
   return data
 }
@@ -3649,4 +3651,18 @@ export async function loadStatistics(from, to, cajaIds = null) {
     query('movimientos', 'id, turno_id, turno_destino_id, caja_desde_id, caja_hasta_id, monto, es_ahorro, fecha_hora_creacion', request => request.gte('fecha_hora_creacion', from).lte('fecha_hora_creacion', to)),
   ])
   return { shifts, tips, expenses, bonuses, chips, taCharges, foundMoney, movements }
+}
+
+export async function loadPlatformCashBonuses(from, to, cajaIds = []) {
+  requireSupabase()
+  if (!Array.isArray(cajaIds) || cajaIds.length === 0) return []
+  return queryAll(
+    'lineas_bonos',
+    'id, valor, recuperado, es_publicidad, fecha_hora_creacion, bonos!inner(turno_id, turnos!inner(caja_id))',
+    request => request
+      .gte('fecha_hora_creacion', from)
+      .lt('fecha_hora_creacion', to)
+      .in('bonos.turnos.caja_id', cajaIds)
+      .order('fecha_hora_creacion', { ascending: true }),
+  )
 }

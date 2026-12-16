@@ -295,7 +295,7 @@ function Statistics({ data }) {
     <section className="panel statistics-toolbar">
       <div className="statistics-toolbar-heading">
         <h2><BarChart3 size={18} /> Estadísticas</h2>
-        <span>{activeView === 'operational' ? `${rows.length} turnos dentro del período` : 'Resumen demostrativo de actividad por plataforma'}</span>
+        <span>{activeView === 'operational' ? `${rows.length} turnos dentro del período` : 'Ganamos y comparación de bonos por caja'}</span>
         <div className="statistics-view-tabs" role="tablist" aria-label="Tipo de estadísticas">
           <button type="button" role="tab" aria-selected={activeView === 'operational'} className={activeView === 'operational' ? 'active' : ''} onClick={() => setActiveView('operational')}>Operativas</button>
           <button type="button" role="tab" aria-selected={activeView === 'platforms'} className={activeView === 'platforms' ? 'active' : ''} onClick={() => setActiveView('platforms')}>Plataformas</button>
@@ -303,7 +303,7 @@ function Statistics({ data }) {
       </div>
       <div className="statistics-toolbar-controls">
         <div className="statistics-toolbar-selection"><div className="statistics-boxes"><strong>Cajas</strong>{boxes.map(box => <label key={box.id} style={{ color: accentForBox(box) }}><input type="checkbox" checked={selectedBoxIds.includes(box.id)} onChange={() => toggle(selectedBoxIds, setSelectedBoxIds, box.id)} />{box.nombre}</label>)}</div>{activeView === 'operational' && <label className="statistics-combined"><input type="checkbox" checked={combined} onChange={event => setCombined(event.target.checked)} /> Suma seleccionadas</label>}</div>
-        <div className="statistics-toolbar-filters"><div className="statistics-dates"><label>Desde<input type="datetime-local" value={from} onChange={event => setFrom(event.target.value)} /></label><label>Hasta<input type="datetime-local" value={to} onChange={event => setTo(event.target.value)} /></label></div><div className="statistics-shortcuts">{[['today', 'Hoy'], ['yesterday', 'Ayer'], ['week', 'Semana actual'], ['month', 'Mes actual'], ['previous', 'Mes anterior']].map(([key, label]) => <button type="button" key={key} onClick={() => setShortcut(key)}>{label}</button>)}</div></div>
+        <div className="statistics-toolbar-filters"><div className="statistics-dates"><label>Desde<input type={activeView === 'platforms' ? 'date' : 'datetime-local'} value={activeView === 'platforms' ? from.slice(0, 10) : from} onChange={event => setFrom(activeView === 'platforms' ? `${event.target.value}T00:00` : event.target.value)} /></label><label>Hasta<input type={activeView === 'platforms' ? 'date' : 'datetime-local'} value={activeView === 'platforms' ? to.slice(0, 10) : to} onChange={event => setTo(activeView === 'platforms' ? `${event.target.value}T00:00` : event.target.value)} /></label></div><div className="statistics-shortcuts">{[['today', 'Hoy'], ['yesterday', 'Ayer'], ['week', 'Semana actual'], ['month', 'Mes actual'], ['previous', 'Mes anterior']].map(([key, label]) => <button type="button" key={key} onClick={() => setShortcut(key)}>{label}</button>)}</div></div>
       </div>
     </section>
     {activeView === 'platforms' && <PlatformStatistics boxes={boxes} platforms={platforms} colors={colors} selectedBoxIds={selectedBoxIds} from={from} to={to} />}

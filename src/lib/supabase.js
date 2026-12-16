@@ -72,6 +72,17 @@ export const supabase = supabaseUrl && supabaseAnonKey
   ? createClient(supabaseUrl, supabaseAnonKey, { global: { fetch: trackedFetch } })
   : null
 
+export const ganamosAuth = supabaseUrl && supabaseAnonKey
+  ? createClient(supabaseUrl, supabaseAnonKey, {
+    auth: {
+      storageKey: 'caja:ganamos-auth',
+      autoRefreshToken: true,
+      persistSession: true,
+      detectSessionInUrl: false,
+    },
+  })
+  : null
+
 export function getPendingDatabaseWrites() {
   return pendingWrites
 }
