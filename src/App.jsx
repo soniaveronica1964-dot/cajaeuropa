@@ -3018,8 +3018,8 @@ function BonusList({ shiftId, shift, rows, platforms, colors, onSaved, onCreated
         <span>$</span>
         <input aria-label="Monto del bono" inputMode="decimal" value={value} placeholder={`Bonos netos: ${moneyWithCents.format(net)}`} onChange={(event) => setValue(event.target.value)} onKeyDown={create} />
       </label>
-      <BonusPlatformButton value={platformOrigin} platforms={platforms} colors={colors} onClick={cyclePlatformOrigin} />
       <button type="button" className={`bonus-mode-button bonus-type-${mode}`} title={`Tipo: ${bonusTypeLabels[mode]}. Cambiar tipo`} aria-label={`Tipo de bono: ${bonusTypeLabels[mode]}`} onClick={cycleMode}><ArrowLeftRight size={14} /></button>
+      <BonusPlatformButton value={platformOrigin} platforms={platforms} colors={colors} onClick={cyclePlatformOrigin} />
       <button type="button" className="icon-button bonus-placeholder-button" title="Agregar bono manual próximamente" aria-label="Agregar bono manual próximamente"><Plus size={14} /></button>
       <button type="button" className="icon-button history-view-trigger" title="Ver bonos del turno" aria-label="Ver bonos del turno" onClick={() => setHistoryOpen(true)}><Eye size={14} /></button>
     </div>
@@ -4657,8 +4657,8 @@ function BonusOperationCard({ shiftId, shift, rows, platforms, colors, onSaved, 
     </div>} />
     <div className={`bonus-inline-entry bonus-type-${type}`}>
       <label><span>$</span><input aria-label="Monto del bono" inputMode="decimal" placeholder={`Insertar Bono ${bonusTypeLabels[type]}`} value={value} onChange={event => setValue(event.target.value)} onKeyDown={add} /></label>
-      <BonusPlatformButton value={platformOrigin} platforms={platforms} colors={colors} onClick={cyclePlatformOrigin} />
       <button className={`bonus-mode-button bonus-type-${type}`} type="button" title={`Tipo: ${bonusTypeLabels[type]}. Cambiar tipo`} aria-label={`Tipo de bono: ${bonusTypeLabels[type]}`} onClick={cycleType}><ArrowLeftRight size={14} /></button>
+      <BonusPlatformButton value={platformOrigin} platforms={platforms} colors={colors} onClick={cyclePlatformOrigin} />
     </div>
     <div className="operation-recent-list">
       <small>Últimos bonos</small>
