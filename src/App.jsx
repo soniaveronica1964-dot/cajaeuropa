@@ -447,6 +447,16 @@ function getAuthDisplayName(user) {
   return user?.email?.split('@')[0] || 'Usuario'
 }
 
+function normalizeProfileColor(color) {
+  if (typeof color !== 'string') return null
+  const value = color.trim()
+  if (/^#[\da-f]{6}$/i.test(value)) return value.toLowerCase()
+  if (/^#[\da-f]{3}$/i.test(value)) {
+    return `#${[...value.slice(1)].map(channel => channel + channel).join('')}`.toLowerCase()
+  }
+  return null
+}
+
 function getNameInitials(name) {
   const parts = name.trim().split(/\s+/).filter(Boolean)
   return parts.length > 1
@@ -469,7 +479,7 @@ function readStoredAccountSections() {
   }
 }
 
-function App({ authUser, onSignOut, onUpdateDisplayName }) {
+function App({ authUser, onSignOut, onUpdateProfile }) {
   const [view, setView] = useState('dashboard')
   const [openGoal, setOpenGoal] = useState(false)
   const [toast, setToast] = useState('')
@@ -746,7 +756,8 @@ function App({ authUser, onSignOut, onUpdateDisplayName }) {
   const shiftTime = shift?.dias_turno ? `${shift.dias_turno.hora_inicio.slice(0, 5)} - ${shift.dias_turno.hora_fin.slice(0, 5)}` : '--:-- - --:--'
   const selectedBox = appData?.boxes?.find(boxItem => String(boxItem.id) === String(selectedBoxId))
   const activeBox = shift?.cajas?.nombre ?? selectedBox?.nombre ?? 'Sin caja'
-  const accentColor = selectedBox?.colores?.hex || selectedBoxAccent
+  const boxAccentColor = selectedBox?.colores?.hex || selectedBoxAccent
+  const accentColor = normalizeProfileColor(authUser?.user_metadata?.profile_color) || boxAccentColor
   const cashTotal = shift && !shift.abierto && shift.caja_final != null
     ? Number(shift.caja_final)
     : (appData?.accounts || [])
@@ -1194,7 +1205,7 @@ function App({ authUser, onSignOut, onUpdateDisplayName }) {
           {!loadError && !appData && <div className="empty-state"><strong>Cargando datos</strong><p>Consultando el turno y la información operativa.</p></div>}
           {!loadError && appData && view === 'dashboard' && !appData.shift && !appData.boxes?.length && <SetupWizard onCreated={reloadData} setToast={setToast} />}
           {!loadError && appData && view === 'dashboard' && !appData.shift && appData.boxes?.length > 0 && <div className="empty-state"><strong>No hay un turno abierto</strong><p>Configurá o abrí un turno desde Supabase para comenzar a operar.</p></div>}
-          {!loadError && appData && view === 'dashboard' && appData.shift && <Dashboard data={appData} accentColor={accentColor} isLightTheme={isLightTheme} openGoal={openGoal} setOpenGoal={setOpenGoal} setToast={setToast} onSaved={reloadData} onBonusCreated={updateBonusData} onCreateUser={() => setUserCreateOpen(true)} onEditUser={setUserEditing} onChipFinalSaved={updateChipFinalData} onRoundingChange={updateRoundingData} onDiscrepancyChange={setCashDiscrepancyPreview} snapshotRef={snapshotRef} />}
+          {!loadError && appData && view === 'dashboard' && appData.shift && <Dashboard data={appData} accentColor={accentColor} snapshotAccentColor={boxAccentColor} isLightTheme={isLightTheme} openGoal={openGoal} setOpenGoal={setOpenGoal} setToast={setToast} onSaved={reloadData} onBonusCreated={updateBonusData} onCreateUser={() => setUserCreateOpen(true)} onEditUser={setUserEditing} onChipFinalSaved={updateChipFinalData} onRoundingChange={updateRoundingData} onDiscrepancyChange={setCashDiscrepancyPreview} snapshotRef={snapshotRef} />}
           {!loadError && appData && view === 'stats' && <Statistics data={appData} />}
           {!loadError && appData && view === 'logistics' && <LiveLogistics data={appData} setToast={setToast} onSaved={reloadData} />}
           {!loadError && appData && view === 'users' && <LiveUsersView users={appData.users} boxes={appData.boxes || []} selectedBoxId={selectedBoxId} onCreate={() => setUserCreateOpen(true)} onEdit={setUserEditing} onSaved={reloadData} setToast={setToast} />}
@@ -1223,12 +1234,13 @@ function App({ authUser, onSignOut, onUpdateDisplayName }) {
       />}
       {accountOpen && authUser && <AccountModal
         user={authUser}
+        defaultAccentColor={boxAccentColor}
         onClose={() => setAccountOpen(false)}
         onSignOut={onSignOut}
-        onUpdateDisplayName={onUpdateDisplayName}
-        onSaved={name => {
+        onUpdateProfile={onUpdateProfile}
+        onSaved={() => {
           setAccountOpen(false)
-          setToast(`Nombre actualizado a ${name}`)
+          setToast('Perfil actualizado')
         }}
       />}
       {(userCreateOpen || userEditing) && appData && <UserCreateModal
@@ -1251,8 +1263,9 @@ function App({ authUser, onSignOut, onUpdateDisplayName }) {
   )
 }
 
-function AccountModal({ user, onClose, onSignOut, onUpdateDisplayName, onSaved }) {
+function AccountModal({ user, defaultAccentColor, onClose, onSignOut, onUpdateProfile, onSaved }) {
   const [displayName, setDisplayName] = useState(getAuthDisplayName(user))
+  const [profileColor, setProfileColor] = useState(() => normalizeProfileColor(user?.user_metadata?.profile_color))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -1267,10 +1280,10 @@ function AccountModal({ user, onClose, onSignOut, onUpdateDisplayName, onSaved }
     setBusy(true)
     setError('')
     try {
-      await onUpdateDisplayName(name)
-      onSaved(name)
+      await onUpdateProfile({ displayName: name, profileColor })
+      onSaved()
     } catch (reason) {
-      setError(reason.message || 'No se pudo actualizar el nombre.')
+      setError(reason.message || 'No se pudo actualizar el perfil.')
     } finally {
       setBusy(false)
     }
@@ -1304,7 +1317,25 @@ function AccountModal({ user, onClose, onSignOut, onUpdateDisplayName, onSaved }
           <span>Nombre visible</span>
           <input autoFocus type="text" value={displayName} onChange={event => setDisplayName(event.target.value)} maxLength={60} required disabled={busy} />
         </label>
-        <p className="account-modal-hint">Este nombre se mostrará en la barra lateral. El correo sigue siendo tu usuario para iniciar sesión.</p>
+        <label className="account-modal-field">
+          <span>Color de la interfaz</span>
+          <select
+            value={profileColor ? 'custom' : 'default'}
+            onChange={event => setProfileColor(event.target.value === 'default'
+              ? null
+              : profileColor || normalizeProfileColor(defaultAccentColor) || '#72d7ca')}
+            disabled={busy}
+          >
+            <option value="default">Predeterminado — usar el color de la caja</option>
+            <option value="custom">Personalizado</option>
+          </select>
+        </label>
+        {profileColor && <label className="account-modal-color">
+          <span>Color personalizado</span>
+          <input type="color" value={profileColor} onChange={event => setProfileColor(normalizeProfileColor(event.target.value))} disabled={busy} />
+          <code>{profileColor.toUpperCase()}</code>
+        </label>}
+        <p className="account-modal-hint">El correo sigue siendo tu usuario para iniciar sesión. El color personalizado no afecta la captura de cámara.</p>
         {error && <p className="account-modal-error" role="alert">{error}</p>}
         <footer className="account-modal-footer">
           <button type="button" className="account-sign-out" onClick={signOut} disabled={busy}><LogOut size={14} /> Cerrar sesión</button>
@@ -1548,7 +1579,7 @@ function readDashboardPanelPreference() {
   }
 }
 
-function Dashboard({ data, accentColor, isLightTheme, openGoal, setOpenGoal, setToast, onSaved, onBonusCreated, onCreateUser, onEditUser, onChipFinalSaved, onRoundingChange, onDiscrepancyChange, snapshotRef }) {
+function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, openGoal, setOpenGoal, setToast, onSaved, onBonusCreated, onCreateUser, onEditUser, onChipFinalSaved, onRoundingChange, onDiscrepancyChange, snapshotRef }) {
   const [rounding, setRounding] = useState(null)
   const [accountValueDrafts, setAccountValueDrafts] = useState({})
   const [chipFinalDrafts, setChipFinalDrafts] = useState({})
@@ -1777,7 +1808,7 @@ function Dashboard({ data, accentColor, isLightTheme, openGoal, setOpenGoal, set
       cashDiscrepancy={cashDiscrepancy}
       realDifference={realDifference}
       rounding={roundingAmount}
-      accentColor={accentColor}
+      accentColor={snapshotAccentColor}
       snapshotRef={snapshotRef}
     />
   </>

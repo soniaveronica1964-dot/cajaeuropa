@@ -59,15 +59,14 @@ function AuthGate() {
     if (signOutError) throw signOutError
   }
 
-  const updateDisplayName = async displayName => {
+  const updateProfile = async ({ displayName, profileColor }) => {
     if (!supabase) throw new Error('Supabase no está configurado.')
     const { data, error: updateError } = await supabase.auth.updateUser({
-      data: { display_name: displayName },
+      data: { display_name: displayName, profile_color: profileColor },
     })
     if (updateError) throw updateError
-    if (data.user) {
-      setSession(current => current ? { ...current, user: data.user } : current)
-    }
+    if (!data.user) throw new Error('Supabase no devolvió el usuario actualizado.')
+    setSession(current => current ? { ...current, user: data.user } : current)
     return data.user
   }
 
@@ -116,7 +115,7 @@ function AuthGate() {
       </form>
     </section>
   </main>
-  return <App authUser={session.user} onSignOut={signOut} onUpdateDisplayName={updateDisplayName} />
+  return <App authUser={session.user} onSignOut={signOut} onUpdateProfile={updateProfile} />
 }
 
 createRoot(document.getElementById('root')).render(
