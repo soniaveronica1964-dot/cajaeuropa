@@ -439,6 +439,21 @@ const navItems = [
 const LAST_BOX_STORAGE_KEY = 'cajaeuropa:last-selected-box'
 const ACCOUNT_SECTIONS_STORAGE_KEY = 'cajaeuropa:account-sections'
 
+function getAuthDisplayName(user) {
+  const displayName = user?.user_metadata?.display_name
+  if (typeof displayName === 'string' && displayName.trim()) return displayName.trim()
+  const fullName = user?.user_metadata?.full_name
+  if (typeof fullName === 'string' && fullName.trim()) return fullName.trim()
+  return user?.email?.split('@')[0] || 'Usuario'
+}
+
+function getNameInitials(name) {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  return parts.length > 1
+    ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+    : (parts[0]?.slice(0, 2) || 'U').toUpperCase()
+}
+
 function readStoredAccountSections() {
   try {
     const stored = globalThis.localStorage.getItem(ACCOUNT_SECTIONS_STORAGE_KEY)
@@ -454,7 +469,7 @@ function readStoredAccountSections() {
   }
 }
 
-function App({ authUser, onSignOut }) {
+function App({ authUser, onSignOut, onUpdateDisplayName }) {
   const [view, setView] = useState('dashboard')
   const [openGoal, setOpenGoal] = useState(false)
   const [toast, setToast] = useState('')
@@ -479,9 +494,11 @@ function App({ authUser, onSignOut }) {
   const [showBackToTop, setShowBackToTop] = useState(false)
   const [showBackToBottom, setShowBackToBottom] = useState(false)
   const [historicalShiftPickerOpen, setHistoricalShiftPickerOpen] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(false)
   const snapshotRef = useRef(null)
   const editStatusTimer = useRef(null)
   const editStatusFrame = useRef(null)
+  const operatorName = authUser ? getAuthDisplayName(authUser) : 'Marina Ríos'
 
   useEffect(() => {
     let cancelled = false
@@ -1083,7 +1100,6 @@ function App({ authUser, onSignOut }) {
           </div>
         </div>
         <div className="top-actions">
-          {authUser && <><span className="auth-user-pill">{authUser.email}</span><button type="button" className="icon-button auth-sign-out" title="Cerrar sesión" aria-label="Cerrar sesión" onClick={onSignOut}><LogOut size={15} /></button></>}
           <BoxSelector boxes={appData?.boxes || []} selectedId={selectedBoxId} onChange={switchBox} disabled={boxLoading || syncingShift || shiftNavigationLoading} />
           <button type="button" className="icon-button historical-shift-trigger" title="Abrir un turno por fecha" aria-label="Abrir un turno por fecha" onClick={() => setHistoricalShiftPickerOpen(true)} disabled={boxLoading || syncingShift || shiftNavigationLoading}><CalendarDays size={16} /></button>
           <button
@@ -1109,7 +1125,13 @@ function App({ authUser, onSignOut }) {
       <div className="workspace">
         <aside className="sidebar">
           {navItems.map(([id, label, Icon]) => <button key={id} className={`side-link ${view === id ? 'active' : ''}`} onClick={() => setView(id)}><Icon size={16} /><span>{label}</span></button>)}
-          <div className="sidebar-bottom"><div className="operator"><span>MR</span><div><strong>Marina Ríos</strong><small>Operadora</small></div><ChevronDown size={14} /></div></div>
+          <div className="sidebar-bottom">
+            <button type="button" className="operator" title={authUser ? 'Administrar usuario activo' : 'Operadora'} aria-label={authUser ? `Administrar usuario activo: ${operatorName}` : 'Operadora'} onClick={() => authUser && setAccountOpen(true)}>
+              <span>{authUser ? getNameInitials(operatorName) : 'MR'}</span>
+              <div><strong>{operatorName}</strong><small>{authUser ? 'Usuario activo' : 'Operadora'}</small></div>
+              <ChevronDown size={14} />
+            </button>
+          </div>
         </aside>
 
         <main className="main-content">
@@ -1199,6 +1221,16 @@ function App({ authUser, onSignOut }) {
         onClosed={finishCloseShift}
         setToast={setToast}
       />}
+      {accountOpen && authUser && <AccountModal
+        user={authUser}
+        onClose={() => setAccountOpen(false)}
+        onSignOut={onSignOut}
+        onUpdateDisplayName={onUpdateDisplayName}
+        onSaved={name => {
+          setAccountOpen(false)
+          setToast(`Nombre actualizado a ${name}`)
+        }}
+      />}
       {(userCreateOpen || userEditing) && appData && <UserCreateModal
         key={userEditing?.id || 'new-user'}
         boxes={appData.boxes || []}
@@ -1217,6 +1249,73 @@ function App({ authUser, onSignOut }) {
       {toast && <div className="toast"><Sparkles size={16} />{toast}</div>}
     </div>
   )
+}
+
+function AccountModal({ user, onClose, onSignOut, onUpdateDisplayName, onSaved }) {
+  const [displayName, setDisplayName] = useState(getAuthDisplayName(user))
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const save = async event => {
+    event.preventDefault()
+    const name = displayName.trim()
+    if (!name) {
+      setError('Ingresá un nombre visible.')
+      return
+    }
+
+    setBusy(true)
+    setError('')
+    try {
+      await onUpdateDisplayName(name)
+      onSaved(name)
+    } catch (reason) {
+      setError(reason.message || 'No se pudo actualizar el nombre.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const signOut = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await onSignOut()
+    } catch (reason) {
+      setError(reason.message || 'No se pudo cerrar la sesión.')
+      setBusy(false)
+    }
+  }
+
+  return <div className="modal-backdrop account-modal-backdrop" onMouseDown={event => {
+    if (event.target === event.currentTarget && !busy) onClose()
+  }}>
+    <section className="modal account-modal" role="dialog" aria-modal="true" aria-labelledby="account-modal-title" onMouseDown={event => event.stopPropagation()}>
+      <header className="account-modal-heading">
+        <div>
+          <div className="modal-icon"><UserRound size={20} /></div>
+          <h2 id="account-modal-title">Usuario activo</h2>
+          <p>{user.email}</p>
+        </div>
+        <button type="button" className="modal-close" title="Cerrar" aria-label="Cerrar" onClick={onClose} disabled={busy}><X size={17} /></button>
+      </header>
+      <form onSubmit={save}>
+        <label className="account-modal-field">
+          <span>Nombre visible</span>
+          <input autoFocus type="text" value={displayName} onChange={event => setDisplayName(event.target.value)} maxLength={60} required disabled={busy} />
+        </label>
+        <p className="account-modal-hint">Este nombre se mostrará en la barra lateral. El correo sigue siendo tu usuario para iniciar sesión.</p>
+        {error && <p className="account-modal-error" role="alert">{error}</p>}
+        <footer className="account-modal-footer">
+          <button type="button" className="account-sign-out" onClick={signOut} disabled={busy}><LogOut size={14} /> Cerrar sesión</button>
+          <div>
+            <button type="button" className="account-cancel" onClick={onClose} disabled={busy}>Cancelar</button>
+            <button type="submit" className="account-save" disabled={busy}>{busy ? 'Guardando…' : 'Guardar'} <Check size={14} /></button>
+          </div>
+        </footer>
+      </form>
+    </section>
+  </div>
 }
 
 function GoalStrip({ open, onToggle, goals = [] }) {
@@ -2896,8 +2995,9 @@ function BonusList({ shiftId, shift, rows, platforms, colors, onSaved, onCreated
     <div className="bonus-recent-list">
       <small className="bonus-recent-heading">Últimos 5 bonos</small>
       {recentRows.map(bonus => <div className={`bonus-recent-row bonus-type-${bonusTypeOf(bonus)}`} key={bonus.id}>
-        <span><span>{bonusTypeLabels[bonusTypeOf(bonus)]}{bonus.pending && <small className="bonus-pending-status"> · Guardando…</small>}</span><BonusOriginIndicator bonus={bonus} platforms={platforms} colors={colors} /></span>
+        <span>{bonusTypeLabels[bonusTypeOf(bonus)]}{bonus.pending && <small className="bonus-pending-status"> · Guardando…</small>}</span>
         <div className="bonus-recent-value">
+          <BonusOriginIndicator bonus={bonus} platforms={platforms} colors={colors} />
           <time>{new Date(bonus.fecha_hora_creacion).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</time>
           <span aria-hidden="true">-</span>
           <input
@@ -4532,7 +4632,8 @@ function BonusOperationCard({ shiftId, shift, rows, platforms, colors, onSaved, 
     <div className="operation-recent-list">
       <small>Últimos bonos</small>
       {displayRows.filter(row => !hiddenRecentIds.has(row.id)).map(row => <div className={`operation-recent-row bonus-type-${bonusTypeOf(row)}`} key={row.id}>
-        <span><span>{bonusTypeLabels[bonusTypeOf(row)]}{row.pending && <small className="bonus-pending-status"> · Guardando…</small>}</span><BonusOriginIndicator bonus={row} platforms={platforms} colors={colors} /></span>
+        <span>{bonusTypeLabels[bonusTypeOf(row)]}{row.pending && <small className="bonus-pending-status"> · Guardando…</small>}</span>
+        <BonusOriginIndicator bonus={row} platforms={platforms} colors={colors} />
         <time>{new Date(row.fecha_hora_creacion).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</time>
         <b className="operation-bonus-amount"><input
           aria-label={`Monto de bono ${bonusTypeLabels[bonusTypeOf(row)]}`}

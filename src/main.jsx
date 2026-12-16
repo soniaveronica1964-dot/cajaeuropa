@@ -56,7 +56,19 @@ function AuthGate() {
   const signOut = async () => {
     if (!supabase) return
     const { error: signOutError } = await supabase.auth.signOut()
-    if (signOutError) setError(signOutError.message || 'No se pudo cerrar la sesión.')
+    if (signOutError) throw signOutError
+  }
+
+  const updateDisplayName = async displayName => {
+    if (!supabase) throw new Error('Supabase no está configurado.')
+    const { data, error: updateError } = await supabase.auth.updateUser({
+      data: { display_name: displayName },
+    })
+    if (updateError) throw updateError
+    if (data.user) {
+      setSession(current => current ? { ...current, user: data.user } : current)
+    }
+    return data.user
   }
 
   if (!supabase) return <App />
@@ -104,7 +116,7 @@ function AuthGate() {
       </form>
     </section>
   </main>
-  return <App authUser={session.user} onSignOut={signOut} />
+  return <App authUser={session.user} onSignOut={signOut} onUpdateDisplayName={updateDisplayName} />
 }
 
 createRoot(document.getElementById('root')).render(
