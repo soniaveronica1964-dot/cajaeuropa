@@ -1635,13 +1635,13 @@ function Dashboard({ data, accentColor, isLightTheme, openGoal, setOpenGoal, set
     </section>
     <div className={`dashboard-grid ${sidePanel ? 'side-panel-open' : ''} ${sidePanel === 'tasks' ? 'tasks-panel-open' : ''}`}>
       <div className="dashboard-main">
-        <div className="top-panels"><Publicity rows={data.advertising} boxes={data.boxes} setToast={setToast} /><BonusList key={data.shift.id} shiftId={data.shift.id} shift={data.shift} rows={data.bonuses} onSaved={onSaved} onCreated={onBonusCreated} setToast={setToast} /><ChipSummary chips={data.chips} setToast={setToast} onChipFinalSaved={onChipFinalSaved} onChipFinalPreview={updateChipFinalDraft} /></div>
+        <div className="top-panels"><Publicity rows={data.advertising} boxes={data.boxes} setToast={setToast} /><BonusList key={data.shift.id} shiftId={data.shift.id} shift={data.shift} rows={data.bonuses} platforms={data.platforms || []} colors={data.colors || []} onSaved={onSaved} onCreated={onBonusCreated} setToast={setToast} /><ChipSummary chips={data.chips} setToast={setToast} onChipFinalSaved={onChipFinalSaved} onChipFinalPreview={updateChipFinalDraft} /></div>
         <AccountMatrix accounts={accounts} holders={accountHolders} wallets={accountWallets} logisticsRows={data.logistics || []} boxes={data.boxes || []} activeTurns={data.activeTurns || []} currentBoxId={data.shift.caja_id} accentColor={accentColor} isLightTheme={isLightTheme} setToast={setToast} onSaved={onSaved} onAccountValueDraft={updateAccountValueDraft} />
         <div className="three-panels"><LogisticsCard rows={data.logistics} accountTypes={data.accountTypes} setToast={setToast} onSaved={onSaved} /><StatusCard boxId={data.shift.caja_id} setToast={setToast} /><UsersCard users={data.users} onCreate={onCreateUser} onEdit={onEditUser} /></div>
         <div className="operations-grid">
           <MovementCard title="Gastos" kind="expenses" shiftId={data.shift.id} options={data.expenseTypes} icon={FileText} amount={expensesTotal} rows={standardExpenses} onSaved={onSaved} setToast={setToast} />
           <MovementCard title="Propinas" kind="tips" shiftId={data.shift.id} icon={CircleDollarSign} amount={tipsTotal} rows={data.tips} onSaved={onSaved} setToast={setToast} />
-          <BonusOperationCard key={data.shift.id} shiftId={data.shift.id} shift={data.shift} rows={data.bonuses} onSaved={onSaved} onCreated={onBonusCreated} setToast={setToast} />
+          <BonusOperationCard key={data.shift.id} shiftId={data.shift.id} shift={data.shift} rows={data.bonuses} platforms={data.platforms || []} colors={data.colors || []} onSaved={onSaved} onCreated={onBonusCreated} setToast={setToast} />
           <TaChargesCard shiftId={data.shift.id} rows={data.taCharges || []} onSaved={onSaved} setToast={setToast} />
           <FoundMoneyCard accounts={accounts} rows={data.foundMoney || []} onSaved={onSaved} setToast={setToast} />
           <ShiftNotesCard shiftId={data.shift.id} notes={data.shiftNotes} onSaved={onSaved} setToast={setToast} />
@@ -2736,6 +2736,47 @@ function bonusTypeOf(bonus) {
 }
 
 const bonusTypeLabels = { granted: 'Otorgado', recovered: 'Recuperado', publicity: 'Publicidad' }
+const bonusPlatformDefaults = {
+  1: { name: 'Ganamos', color: '#d2a7ff' },
+  2: { name: 'MultiPanel', color: '#82b8ff' },
+}
+
+function bonusPlatformInfo(platformId, platforms, colors) {
+  const platform = platforms.find(item => String(item.id) === String(platformId))
+  const fallback = bonusPlatformDefaults[platformId]
+  const name = platform?.nombre || fallback?.name || 'Plataforma'
+  const configuredColor = colors.find(color => String(color.id) === String(platform?.color_id))?.hex
+  return {
+    name,
+    initial: name.charAt(0).toUpperCase(),
+    color: configuredColor || fallback?.color || '#858d8d',
+  }
+}
+
+function BonusPlatformButton({ value, platforms, colors, onClick }) {
+  const info = value ? bonusPlatformInfo(value, platforms, colors) : { name: 'Sin plataforma', initial: '–', color: '#858d8d' }
+  return <button
+    type="button"
+    className="bonus-origin-button"
+    title={`Origen: ${info.name}. Cambiar plataforma`}
+    aria-label={`Origen del bono: ${info.name}. Cambiar plataforma`}
+    style={{ '--bonus-origin-color': info.color }}
+    onClick={onClick}
+  >{info.initial}</button>
+}
+
+function BonusOriginIndicator({ bonus, platforms, colors }) {
+  const info = bonus.plataforma_origen
+    ? bonusPlatformInfo(bonus.plataforma_origen, platforms, colors)
+    : { name: 'Sin plataforma', color: '#858d8d' }
+  return <i
+    className="bonus-origin-indicator"
+    role="img"
+    title={info.name}
+    aria-label={`Plataforma de origen: ${info.name}`}
+    style={{ '--bonus-origin-color': info.color }}
+  />
+}
 
 function bonusNetTotal(rows) {
   return rows.reduce((net, bonus) => {
@@ -2745,7 +2786,7 @@ function bonusNetTotal(rows) {
   }, 0)
 }
 
-function BonusList({ shiftId, shift, rows, onSaved, onCreated, setToast }) {
+function BonusList({ shiftId, shift, rows, platforms, colors, onSaved, onCreated, setToast }) {
   const [mode, setMode] = useState('granted')
   const [value, setValue] = useState('')
   const [platformOrigin, setPlatformOrigin] = useState('')
@@ -2762,6 +2803,10 @@ function BonusList({ shiftId, shift, rows, onSaved, onCreated, setToast }) {
   const net = bonusNetTotal(activeRows)
 
   const cycleMode = () => setMode(current => modeOrder[(modeOrder.indexOf(current) + 1) % modeOrder.length])
+  const cyclePlatformOrigin = () => setPlatformOrigin(current => {
+    const order = ['', '1', '2']
+    return order[(order.indexOf(current) + 1) % order.length]
+  })
   const create = async (event) => {
     const key = event.key
     if (!['Enter', '+', '-'].includes(key)) return
@@ -2843,15 +2888,15 @@ function BonusList({ shiftId, shift, rows, onSaved, onCreated, setToast }) {
         <span>$</span>
         <input aria-label="Monto del bono" inputMode="decimal" value={value} placeholder={`Bonos netos: ${moneyWithCents.format(net)}`} onChange={(event) => setValue(event.target.value)} onKeyDown={create} />
       </label>
+      <BonusPlatformButton value={platformOrigin} platforms={platforms} colors={colors} onClick={cyclePlatformOrigin} />
       <button type="button" className={`bonus-mode-button bonus-type-${mode}`} title={`Tipo: ${bonusTypeLabels[mode]}. Cambiar tipo`} aria-label={`Tipo de bono: ${bonusTypeLabels[mode]}`} onClick={cycleMode}><ArrowLeftRight size={14} /></button>
       <button type="button" className="icon-button bonus-placeholder-button" title="Agregar bono manual próximamente" aria-label="Agregar bono manual próximamente"><Plus size={14} /></button>
       <button type="button" className="icon-button history-view-trigger" title="Ver bonos del turno" aria-label="Ver bonos del turno" onClick={() => setHistoryOpen(true)}><Eye size={14} /></button>
     </div>
-    <label className="bonus-platform-origin-control"><span>Origen del bono</span><select aria-label="Origen del bono" value={platformOrigin} onChange={event => setPlatformOrigin(event.target.value)}><option value="">Sin clasificar</option><option value="1">Ganamos</option><option value="2">MultiPanel</option></select></label>
     <div className="bonus-recent-list">
       <small className="bonus-recent-heading">Últimos 5 bonos</small>
       {recentRows.map(bonus => <div className={`bonus-recent-row bonus-type-${bonusTypeOf(bonus)}`} key={bonus.id}>
-        <span>{bonusTypeLabels[bonusTypeOf(bonus)]}{bonus.pending && <small className="bonus-pending-status"> · Guardando…</small>}</span>
+        <span><span>{bonusTypeLabels[bonusTypeOf(bonus)]}{bonus.pending && <small className="bonus-pending-status"> · Guardando…</small>}</span><BonusOriginIndicator bonus={bonus} platforms={platforms} colors={colors} /></span>
         <div className="bonus-recent-value">
           <time>{new Date(bonus.fecha_hora_creacion).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</time>
           <span aria-hidden="true">-</span>
@@ -2868,7 +2913,7 @@ function BonusList({ shiftId, shift, rows, onSaved, onCreated, setToast }) {
       </div>)}
       {!recentRows.length && <span className="bonus-recent-empty">Sin bonos registrados</span>}
     </div>
-    {historyOpen && <BonusHistoryModal bonuses={activeRows} shift={shift} onClose={() => setHistoryOpen(false)} onSaved={onSaved} onDeleted={id => setHiddenRecentIds(current => new Set(current).add(id))} setToast={setToast} editableAmounts />}
+    {historyOpen && <BonusHistoryModal bonuses={activeRows} shift={shift} platforms={platforms} colors={colors} onClose={() => setHistoryOpen(false)} onSaved={onSaved} onDeleted={id => setHiddenRecentIds(current => new Set(current).add(id))} setToast={setToast} editableAmounts />}
   </section>
 }
 
@@ -3186,7 +3231,7 @@ function bonusHistoryGroups(bonuses, shift) {
   return groups
 }
 
-function BonusHistoryContent({ bonuses, shift, onSaved, onDeleted, setToast, editableAmounts = false }) {
+function BonusHistoryContent({ bonuses, shift, platforms = [], colors = [], onSaved, onDeleted, setToast, editableAmounts = false }) {
   const [editingNoteId, setEditingNoteId] = useState(null)
   const [noteDraft, setNoteDraft] = useState('')
   const [savingId, setSavingId] = useState(null)
@@ -3242,18 +3287,6 @@ function BonusHistoryContent({ bonuses, shift, onSaved, onDeleted, setToast, edi
     }
   }
 
-  const changePlatformOrigin = async (bonus, value) => {
-    setSavingId(bonus.id)
-    try {
-      await updateBonusLine(bonus.id, { platformOrigin: value === '' ? null : Number(value) })
-      onSaved()
-    } catch (error) {
-      setToast(error.message || 'No se pudo actualizar el origen del bono')
-    } finally {
-      setSavingId(null)
-    }
-  }
-
   const saveNote = async (bonus) => {
     setSavingId(bonus.id)
     try {
@@ -3292,6 +3325,7 @@ function BonusHistoryContent({ bonuses, shift, onSaved, onDeleted, setToast, edi
         const hasNote = Boolean(bonus.notas?.trim())
         return <article className={`bonus-history-item bonus-type-${type}`} key={bonus.id}>
           <div className="bonus-history-main">
+            <BonusOriginIndicator bonus={bonus} platforms={platforms} colors={colors} />
             <time>{time}</time>
             <button type="button" className={`bonus-mode-button bonus-type-${type}`} title={`Cambiar tipo de ${bonusTypeLabels[type]}`} aria-label={`Cambiar tipo de ${bonusTypeLabels[type]}`} onClick={() => changeType(bonus)} disabled={savingId === bonus.id}><ArrowLeftRight size={13} /></button>
             {editableAmounts
@@ -3318,7 +3352,6 @@ function BonusHistoryContent({ bonuses, shift, onSaved, onDeleted, setToast, edi
             <button type="button" className={`icon-button${hasNote ? ' has-note' : ''}`} title={hasNote ? 'Ver/editar nota' : 'Agregar nota'} aria-label={hasNote ? 'Ver/editar nota' : 'Agregar nota'} onClick={() => { setEditingNoteId(bonus.id); setNoteDraft(bonus.notas || '') }} disabled={savingId === bonus.id}><FileText size={13} /></button>
             <button type="button" className="icon-button" title="Borrar bono" aria-label="Borrar bono" onClick={() => removeBonus(bonus)} disabled={savingId === bonus.id}><Trash2 size={13} /></button>
           </div>
-          <label className="bonus-history-origin"><span>Origen</span><select aria-label={`Origen del bono ${time}`} value={bonus.plataforma_origen ?? ''} onChange={event => changePlatformOrigin(bonus, event.target.value)} disabled={savingId === bonus.id}><option value="">Sin clasificar</option><option value="1">Ganamos</option><option value="2">MultiPanel</option></select></label>
           {editingNoteId === bonus.id && <div className="bonus-note-editor"><textarea value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} placeholder="Nota del bono" /><button type="button" className="icon-button" title="Guardar nota" onClick={() => saveNote(bonus)} disabled={savingId === bonus.id}><Check size={13} /></button><button type="button" className="icon-button" title="Cancelar edición" onClick={() => setEditingNoteId(null)} disabled={savingId === bonus.id}><X size={13} /></button></div>}
         </article>
       }) : <p className="bonus-history-empty">Sin bonos</p>}
@@ -3326,7 +3359,7 @@ function BonusHistoryContent({ bonuses, shift, onSaved, onDeleted, setToast, edi
   </div>
 }
 
-function BonusHistoryModal({ bonuses, shift, onClose, onSaved, onDeleted, setToast, editableAmounts = false, showTotals = false }) {
+function BonusHistoryModal({ bonuses, shift, platforms = [], colors = [], onClose, onSaved, onDeleted, setToast, editableAmounts = false, showTotals = false }) {
   const counts = bonuses.reduce((result, bonus) => {
     result[bonusTypeOf(bonus)] += 1
     return result
@@ -3340,7 +3373,7 @@ function BonusHistoryModal({ bonuses, shift, onClose, onSaved, onDeleted, setToa
   return <div className="modal-backdrop bonus-history-backdrop" onClick={onClose}>
     <section className={`bonus-history-modal history-view-dialog ${editableAmounts ? 'bonus-history-modal-detailed' : ''}`} role="dialog" aria-modal="true" aria-label="Bonos del turno" onClick={(event) => event.stopPropagation()}>
       <header><div><h2>{editableAmounts ? 'Bonos' : 'Bonos del turno'}</h2><span>{editableAmounts ? `Bonos: ${counts.granted} Otorgados | ${counts.recovered} Recuperados | ${counts.publicity} Publicidad` : 'Revisá y editá los registros del turno'}</span></div><button type="button" className="modal-close" title="Cerrar" aria-label="Cerrar" onClick={onClose}><X size={17} /></button></header>
-      <div className="bonus-history-scroll"><BonusHistoryContent bonuses={bonuses} shift={shift} onSaved={onSaved} onDeleted={onDeleted} setToast={setToast} editableAmounts={editableAmounts} /></div>
+      <div className="bonus-history-scroll"><BonusHistoryContent bonuses={bonuses} shift={shift} platforms={platforms} colors={colors} onSaved={onSaved} onDeleted={onDeleted} setToast={setToast} editableAmounts={editableAmounts} /></div>
       <footer className={showTotals ? 'bonus-history-modal-footer' : ''}>
         {showTotals && <>
           <div><span>Otorgados</span><strong>{moneyWithCents.format(totals.granted)}</strong></div>
@@ -4391,7 +4424,7 @@ function OperationHistoryModal({ title, items, onClose, onSaveItem, onDeleteItem
   </div>
 }
 
-function BonusOperationCard({ shiftId, shift, rows, onSaved, onCreated, setToast }) {
+function BonusOperationCard({ shiftId, shift, rows, platforms, colors, onSaved, onCreated, setToast }) {
   const [value, setValue] = useState('')
   const [type, setType] = useState('granted')
   const [platformOrigin, setPlatformOrigin] = useState('')
@@ -4412,6 +4445,10 @@ function BonusOperationCard({ shiftId, shift, rows, onSaved, onCreated, setToast
   }, { granted: 0, recovered: 0, publicity: 0 })
   const cycleType = () => setType(current => {
     const order = ['granted', 'recovered', 'publicity']
+    return order[(order.indexOf(current) + 1) % order.length]
+  })
+  const cyclePlatformOrigin = () => setPlatformOrigin(current => {
+    const order = ['', '1', '2']
     return order[(order.indexOf(current) + 1) % order.length]
   })
   const add = async event => {
@@ -4489,13 +4526,13 @@ function BonusOperationCard({ shiftId, shift, rows, onSaved, onCreated, setToast
     </div>} />
     <div className={`bonus-inline-entry bonus-type-${type}`}>
       <label><span>$</span><input aria-label="Monto del bono" inputMode="decimal" placeholder={`Insertar Bono ${bonusTypeLabels[type]}`} value={value} onChange={event => setValue(event.target.value)} onKeyDown={add} /></label>
+      <BonusPlatformButton value={platformOrigin} platforms={platforms} colors={colors} onClick={cyclePlatformOrigin} />
       <button className={`bonus-mode-button bonus-type-${type}`} type="button" title={`Tipo: ${bonusTypeLabels[type]}. Cambiar tipo`} aria-label={`Tipo de bono: ${bonusTypeLabels[type]}`} onClick={cycleType}><ArrowLeftRight size={14} /></button>
     </div>
-    <label className="bonus-platform-origin-control"><span>Origen del bono</span><select aria-label="Origen del bono" value={platformOrigin} onChange={event => setPlatformOrigin(event.target.value)}><option value="">Sin clasificar</option><option value="1">Ganamos</option><option value="2">MultiPanel</option></select></label>
     <div className="operation-recent-list">
       <small>Últimos bonos</small>
       {displayRows.filter(row => !hiddenRecentIds.has(row.id)).map(row => <div className={`operation-recent-row bonus-type-${bonusTypeOf(row)}`} key={row.id}>
-        <span>{bonusTypeLabels[bonusTypeOf(row)]}{row.pending && <small className="bonus-pending-status"> · Guardando…</small>}</span>
+        <span><span>{bonusTypeLabels[bonusTypeOf(row)]}{row.pending && <small className="bonus-pending-status"> · Guardando…</small>}</span><BonusOriginIndicator bonus={row} platforms={platforms} colors={colors} /></span>
         <time>{new Date(row.fecha_hora_creacion).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</time>
         <b className="operation-bonus-amount"><input
           aria-label={`Monto de bono ${bonusTypeLabels[bonusTypeOf(row)]}`}
@@ -4515,7 +4552,7 @@ function BonusOperationCard({ shiftId, shift, rows, onSaved, onCreated, setToast
       <div><span>Publicidad</span><strong>{moneyWithCents.format(bonusTotals.publicity)}</strong></div>
       <div><span>Neto</span><strong>{moneyWithCents.format(bonusNetTotal(activeRows))}</strong></div>
     </footer>
-    {historyOpen && <BonusHistoryModal bonuses={activeRows} shift={shift} onClose={() => setHistoryOpen(false)} onSaved={onSaved} onDeleted={id => setHiddenRecentIds(current => new Set(current).add(id))} setToast={setToast} editableAmounts />}
+    {historyOpen && <BonusHistoryModal bonuses={activeRows} shift={shift} platforms={platforms} colors={colors} onClose={() => setHistoryOpen(false)} onSaved={onSaved} onDeleted={id => setHiddenRecentIds(current => new Set(current).add(id))} setToast={setToast} editableAmounts />}
   </section>
 }
 
