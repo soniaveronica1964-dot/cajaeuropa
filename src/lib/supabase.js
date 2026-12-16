@@ -69,7 +69,22 @@ async function trackedFetch(input, init) {
 }
 
 export const supabase = supabaseUrl && supabaseAnonKey
-  ? createClient(supabaseUrl, supabaseAnonKey, { global: { fetch: trackedFetch } })
+  ? createClient(supabaseUrl, supabaseAnonKey, {
+    auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+    global: { fetch: trackedFetch },
+  })
+  : null
+
+export const authSupabase = supabaseUrl && supabaseAnonKey
+  ? createClient(supabaseUrl, supabaseAnonKey, {
+    auth: {
+      storageKey: 'caja-auth-session',
+      autoRefreshToken: true,
+      persistSession: true,
+      detectSessionInUrl: false,
+    },
+    global: { fetch: trackedFetch },
+  })
   : null
 
 export function getPendingDatabaseWrites() {

@@ -4,6 +4,33 @@ Panel React para gestionar turnos, cuentas, movimientos, bonos, logística, tare
 
 Desde la vista Caja, el botón de cámara descarga el cierre como PNG de 3840 × 2160, con las cuentas y operaciones del turno seleccionado.
 
+Para clasificar los bonos de Caja por plataforma de origen, ejecutá `supabase_bonus_platform_origin.sql` en las bases existentes antes de desplegar esta versión. En los bonos se puede elegir **1 = Ganamos**, **2 = MultiPanel** o dejarlos sin clasificar.
+
+## Estadísticas de plataformas · Ganamos
+
+Las estadísticas consultan Ganamos en vivo desde funciones servidoras. La página puede mostrar depósitos, retiros, neto, bonos de Ganamos, bonos Ganamos anotados en Caja, comparativas con el período anterior y agregados diarios/horarios. Los bonos de Caja se comparan por caja; como el origen guardado es `1 = Ganamos` o `2 = MultiPanel` y no identifica una cuenta individual, no se atribuyen a una tarjeta de plataforma individual. MultiPanel todavía no tiene conexión API.
+
+### Preparación de Supabase
+
+1. Habilitá Supabase Auth y creá las cuentas autorizadas que usarán Caja. Desactivá el registro público de usuarios.
+2. Ejecutá `supabase_bonus_platform_origin.sql`, `supabase_platform_integrations.sql` y `supabase_platform_statistics_jobs.sql` desde SQL Editor en cada base existente. En una base nueva, ejecutá también estos tres scripts después de `supabase_install.sql`.
+3. Configurá estas variables en `.env.local` para desarrollo y en el entorno de servidor de Vercel para producción:
+
+   ```dotenv
+   SUPABASE_URL=https://tu-proyecto.supabase.co
+   SUPABASE_ANON_KEY=tu-clave-anon
+   SUPABASE_SERVICE_ROLE_KEY=clave-service-role-solo-servidor
+   PLATFORM_CREDENTIALS_ENCRYPTION_KEY=clave-base64-de-32-bytes
+   ```
+
+   La clave de cifrado se genera con `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`. Guardala de forma persistente y respaldada: si se pierde o cambia, las contraseñas cifradas existentes no se podrán descifrar. No uses el prefijo `VITE_` en las variables servidoras ni publiques la clave `service_role` o la clave de cifrado.
+4. En Vercel, desplegá como funciones Node.js; las rutas `/api/ganamos/config`, `/api/ganamos/stats` y `/api/ganamos/stats/step` están en `api/ganamos/`. Para desarrollo, el middleware de Vite expone las mismas rutas con las variables servidoras de `.env.local`.
+5. Iniciá sesión en Caja y guardá el usuario y la contraseña de Ganamos en **Configuración → Control de fichas**, una cuenta por plataforma y caja. Después, abrí **Estadísticas → Plataformas**.
+
+Ganamos usa UTC (GMT+0). El rango actual está limitado a 31 días y se compara con el período inmediatamente anterior de igual duración. Para entregar el progreso solicitado, Caja consulta una página a la vez y espera 10 segundos entre todas las peticiones a Ganamos (login, resúmenes y movimientos). Primero consulta la página inicial de cada día; con los `total_count` calcula y muestra el número exacto de llamadas restantes. Los movimientos se paginan de 100 en 100. El reporte se pausa al salir/cerrar Estadísticas y se reanuda al volver; puede tardar varios minutos o más según la cantidad de movimientos. La cookie temporal de Ganamos se guarda cifrada dentro del trabajo reanudable y se elimina al completar, cancelar o fallar. Las credenciales se cifran con AES-256-GCM antes de guardarse en Supabase.
+
+**Validación de login pendiente:** el POST `/api/user/login` confirmado usa `username` y `password` y responde `status: 0`, pero no se identificó un encabezado `Set-Cookie` ni otra petición que cree la cookie `session`. La integración rechaza el login si no recibe esa cookie; no reutiliza cookies copiadas desde el navegador. Antes de usarla, hay que identificar de forma segura cómo se crea la sesión servidor-a-servidor.
+
 ## Desarrollo
 
 ```bash
@@ -11,7 +38,7 @@ npm install
 npm run dev
 ```
 
-La aplicación funciona con datos demo sin configuración adicional. Para conectar Supabase, copiá `.env.example` como `.env.local` y completá `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. En Vercel también se admiten opcionalmente `CAJACELTA_VITE_PUBLIC_SUPABASE_URL` y `CAJACELTA_VITE_PUBLIC_SUPABASE_ANON_KEY`; si están definidas las variables estándar, estas tienen prioridad.
+La aplicación funciona con datos demo sin configuración adicional. Para conectar Supabase, copiá `.env.example` como `.env.local` y completá `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. Para usar las funciones Ganamos localmente, completá también las variables servidoras de la sección anterior. En Vercel también se admiten opcionalmente `CAJACELTA_VITE_PUBLIC_SUPABASE_URL` y `CAJACELTA_VITE_PUBLIC_SUPABASE_ANON_KEY`; si están definidas las variables estándar, estas tienen prioridad.
 
 ### Actualización automática de bonos y fichas
 
@@ -23,7 +50,7 @@ En un proyecto Supabase nuevo, ejecutá `supabase_install.sql` completo desde `S
 
 El instalador no copia los datos operativos ni los archivos de Storage de otra base. Si querés iniciar con los datos mínimos de prueba, ejecutá `seed.sql` después de la instalación; carga la caja Noruega, el turno Noche, billeteras, titulares, cuentas y registros de ejemplo. Para una copia exacta de Caja Europa también hay que exportar/importar los datos y copiar los objetos de Storage.
 
-El instalador incluye `supabase_dev_policies.sql` porque la aplicación todavía accede sin iniciar sesión, con el rol `anon`. Esas políticas permiten acceso público de lectura y escritura; no uses datos reales o sensibles con ellas sin antes implementar autenticación y políticas RLS restringidas. Los scripts que dependen de datos particulares (por ejemplo, cajas existentes llamadas Suiza o Escocia) no forman parte del instalador.
+El instalador incluye `supabase_dev_policies.sql` para que las consultas del modelo operativo sigan usando el rol `anon`. Aunque la interfaz ahora pide Supabase Auth para habilitar las integraciones de plataforma, los datos operativos de Caja todavía conservan las políticas públicas de lectura y escritura. No uses datos reales o sensibles hasta migrar esas tablas a políticas RLS restringidas. Los scripts que dependen de datos particulares (por ejemplo, cajas existentes llamadas Suiza o Escocia) no forman parte del instalador.
 
 Para habilitar el panel **Tareas** en una base existente, ejecutá `supabase_tareas_setup.sql` y luego `supabase_dev_policies.sql` desde Supabase SQL Editor. Para asociar gastos y movimientos de ahorro a las tareas, ejecutá `supabase_tareas_gastos_setup.sql` y después `supabase_tareas_ahorro_setup.sql`; luego ejecutá `supabase_movimientos_ahorro_saldo_setup.sql` para que los depósitos sumen y los retiros resten del saldo de la billetera, tanto en movimientos manuales como en los generados por tareas. Ejecutá también `supabase_tareas_turno_anterior_setup.sql` para habilitar las copias interactivas de tareas pendientes del turno anterior. Estas copias aparecen con el sufijo **(Turno Anterior)**, pueden completarse o ignorarse en el turno actual y no se vuelven a heredar. En una base nueva, ejecutá estos scripts después de `referencia.sql` y `seed.sql`. Las tareas pueden ser de tipo gasto o ahorro. Al completarlas, el monto del turno tiene prioridad; si queda vacío, se usa el monto fijo. Los gastos quedan ligados a la tarea y se muestran en **Tareas** en la captura final; las tareas de ahorro generan movimientos asociados a la cuenta de ahorro seleccionada, desde la caja del turno hacia la primera otra caja disponible.
 

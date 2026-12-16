@@ -28,6 +28,7 @@ import {
   GripVertical,
   LayoutGrid,
   ListTodo,
+  LogOut,
   LockKeyhole,
   Megaphone,
   Pencil,
@@ -178,6 +179,7 @@ import {
 } from './lib/supabase'
 import SnapshotReport from './SnapshotReport'
 import Statistics from './Statistics'
+import { deleteGanamosAccount, loadGanamosAccounts, saveGanamosAccount } from './lib/platformApi'
 
 const money = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 })
 const moneyWithCents = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -452,7 +454,7 @@ function readStoredAccountSections() {
   }
 }
 
-function App() {
+function App({ authUser, onSignOut }) {
   const [view, setView] = useState('dashboard')
   const [openGoal, setOpenGoal] = useState(false)
   const [toast, setToast] = useState('')
@@ -1081,6 +1083,7 @@ function App() {
           </div>
         </div>
         <div className="top-actions">
+          {authUser && <><span className="auth-user-pill">{authUser.email}</span><button type="button" className="icon-button auth-sign-out" title="Cerrar sesión" aria-label="Cerrar sesión" onClick={onSignOut}><LogOut size={15} /></button></>}
           <BoxSelector boxes={appData?.boxes || []} selectedId={selectedBoxId} onChange={switchBox} disabled={boxLoading || syncingShift || shiftNavigationLoading} />
           <button type="button" className="icon-button historical-shift-trigger" title="Abrir un turno por fecha" aria-label="Abrir un turno por fecha" onClick={() => setHistoricalShiftPickerOpen(true)} disabled={boxLoading || syncingShift || shiftNavigationLoading}><CalendarDays size={16} /></button>
           <button
@@ -2745,6 +2748,7 @@ function bonusNetTotal(rows) {
 function BonusList({ shiftId, shift, rows, onSaved, onCreated, setToast }) {
   const [mode, setMode] = useState('granted')
   const [value, setValue] = useState('')
+  const [platformOrigin, setPlatformOrigin] = useState('')
   const [optimisticRows, setOptimisticRows] = useState([])
   const pendingIdCounter = useRef(0)
   const [savingRecentId, setSavingRecentId] = useState(null)
@@ -2774,13 +2778,14 @@ function BonusList({ shiftId, shift, rows, onSaved, onCreated, setToast }) {
       valor: amount,
       recuperado: type === 'recovered',
       es_publicidad: type === 'publicity',
+      plataforma_origen: platformOrigin ? Number(platformOrigin) : null,
       fecha_hora_creacion: new Date().toISOString(),
       pending: true,
     }
     setOptimisticRows(current => [pendingBonus, ...current])
     setValue('')
     try {
-      const createdBonus = await createBonusLine(shiftId, { value: amount, type, bonusId: rows[0]?.bono_id })
+      const createdBonus = await createBonusLine(shiftId, { value: amount, type, platformOrigin, bonusId: rows[0]?.bono_id })
       setOptimisticRows(current => current.map(bonus => bonus.id === pendingId ? createdBonus : bonus))
       setMode('granted')
       setToast(`${bonusTypeLabels[type]} guardado`)
@@ -2842,6 +2847,7 @@ function BonusList({ shiftId, shift, rows, onSaved, onCreated, setToast }) {
       <button type="button" className="icon-button bonus-placeholder-button" title="Agregar bono manual próximamente" aria-label="Agregar bono manual próximamente"><Plus size={14} /></button>
       <button type="button" className="icon-button history-view-trigger" title="Ver bonos del turno" aria-label="Ver bonos del turno" onClick={() => setHistoryOpen(true)}><Eye size={14} /></button>
     </div>
+    <label className="bonus-platform-origin-control"><span>Origen del bono</span><select aria-label="Origen del bono" value={platformOrigin} onChange={event => setPlatformOrigin(event.target.value)}><option value="">Sin clasificar</option><option value="1">Ganamos</option><option value="2">MultiPanel</option></select></label>
     <div className="bonus-recent-list">
       <small className="bonus-recent-heading">Últimos 5 bonos</small>
       {recentRows.map(bonus => <div className={`bonus-recent-row bonus-type-${bonusTypeOf(bonus)}`} key={bonus.id}>
@@ -3236,6 +3242,18 @@ function BonusHistoryContent({ bonuses, shift, onSaved, onDeleted, setToast, edi
     }
   }
 
+  const changePlatformOrigin = async (bonus, value) => {
+    setSavingId(bonus.id)
+    try {
+      await updateBonusLine(bonus.id, { platformOrigin: value === '' ? null : Number(value) })
+      onSaved()
+    } catch (error) {
+      setToast(error.message || 'No se pudo actualizar el origen del bono')
+    } finally {
+      setSavingId(null)
+    }
+  }
+
   const saveNote = async (bonus) => {
     setSavingId(bonus.id)
     try {
@@ -3300,6 +3318,7 @@ function BonusHistoryContent({ bonuses, shift, onSaved, onDeleted, setToast, edi
             <button type="button" className={`icon-button${hasNote ? ' has-note' : ''}`} title={hasNote ? 'Ver/editar nota' : 'Agregar nota'} aria-label={hasNote ? 'Ver/editar nota' : 'Agregar nota'} onClick={() => { setEditingNoteId(bonus.id); setNoteDraft(bonus.notas || '') }} disabled={savingId === bonus.id}><FileText size={13} /></button>
             <button type="button" className="icon-button" title="Borrar bono" aria-label="Borrar bono" onClick={() => removeBonus(bonus)} disabled={savingId === bonus.id}><Trash2 size={13} /></button>
           </div>
+          <label className="bonus-history-origin"><span>Origen</span><select aria-label={`Origen del bono ${time}`} value={bonus.plataforma_origen ?? ''} onChange={event => changePlatformOrigin(bonus, event.target.value)} disabled={savingId === bonus.id}><option value="">Sin clasificar</option><option value="1">Ganamos</option><option value="2">MultiPanel</option></select></label>
           {editingNoteId === bonus.id && <div className="bonus-note-editor"><textarea value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} placeholder="Nota del bono" /><button type="button" className="icon-button" title="Guardar nota" onClick={() => saveNote(bonus)} disabled={savingId === bonus.id}><Check size={13} /></button><button type="button" className="icon-button" title="Cancelar edición" onClick={() => setEditingNoteId(null)} disabled={savingId === bonus.id}><X size={13} /></button></div>}
         </article>
       }) : <p className="bonus-history-empty">Sin bonos</p>}
@@ -4375,6 +4394,7 @@ function OperationHistoryModal({ title, items, onClose, onSaveItem, onDeleteItem
 function BonusOperationCard({ shiftId, shift, rows, onSaved, onCreated, setToast }) {
   const [value, setValue] = useState('')
   const [type, setType] = useState('granted')
+  const [platformOrigin, setPlatformOrigin] = useState('')
   const [optimisticRows, setOptimisticRows] = useState([])
   const pendingIdCounter = useRef(0)
   const [savingRecentId, setSavingRecentId] = useState(null)
@@ -4406,13 +4426,14 @@ function BonusOperationCard({ shiftId, shift, rows, onSaved, onCreated, setToast
       valor: amount,
       recuperado: submittedType === 'recovered',
       es_publicidad: submittedType === 'publicity',
+      plataforma_origen: platformOrigin ? Number(platformOrigin) : null,
       fecha_hora_creacion: new Date().toISOString(),
       pending: true,
     }
     setOptimisticRows(current => [pendingBonus, ...current])
     setValue('')
     try {
-      const createdBonus = await createBonusLine(shiftId, { value: amount, type: submittedType, bonusId: rows[0]?.bono_id })
+      const createdBonus = await createBonusLine(shiftId, { value: amount, type: submittedType, platformOrigin, bonusId: rows[0]?.bono_id })
       setOptimisticRows(current => current.map(bonus => bonus.id === pendingId ? createdBonus : bonus))
       setType('granted')
       setToast(`${bonusTypeLabels[submittedType]} guardado`)
@@ -4470,6 +4491,7 @@ function BonusOperationCard({ shiftId, shift, rows, onSaved, onCreated, setToast
       <label><span>$</span><input aria-label="Monto del bono" inputMode="decimal" placeholder={`Insertar Bono ${bonusTypeLabels[type]}`} value={value} onChange={event => setValue(event.target.value)} onKeyDown={add} /></label>
       <button className={`bonus-mode-button bonus-type-${type}`} type="button" title={`Tipo: ${bonusTypeLabels[type]}. Cambiar tipo`} aria-label={`Tipo de bono: ${bonusTypeLabels[type]}`} onClick={cycleType}><ArrowLeftRight size={14} /></button>
     </div>
+    <label className="bonus-platform-origin-control"><span>Origen del bono</span><select aria-label="Origen del bono" value={platformOrigin} onChange={event => setPlatformOrigin(event.target.value)}><option value="">Sin clasificar</option><option value="1">Ganamos</option><option value="2">MultiPanel</option></select></label>
     <div className="operation-recent-list">
       <small>Últimos bonos</small>
       {displayRows.filter(row => !hiddenRecentIds.has(row.id)).map(row => <div className={`operation-recent-row bonus-type-${bonusTypeOf(row)}`} key={row.id}>
@@ -5149,13 +5171,14 @@ function LegacyBonusList({ shiftId, rows, onSaved, setToast }) {
   const [value, setValue] = useState('')
   const [recovered, setRecovered] = useState(false)
   const [notes, setNotes] = useState('')
+  const [platformOrigin, setPlatformOrigin] = useState('')
   const [saving, setSaving] = useState(false)
   const save = async () => {
     if (!Number(value)) { setToast('Ingresá un monto válido'); return }
     setSaving(true)
-    try { await createBonusLine(shiftId, { value, recovered, notes }); setOpen(false); setValue(''); setNotes(''); setRecovered(false); setToast('Bono guardado'); onSaved() } catch (error) { setToast(error.message || 'No se pudo guardar el bono') } finally { setSaving(false) }
+    try { await createBonusLine(shiftId, { value, recovered, notes, platformOrigin }); setOpen(false); setValue(''); setNotes(''); setRecovered(false); setPlatformOrigin(''); setToast('Bono guardado'); onSaved() } catch (error) { setToast(error.message || 'No se pudo guardar el bono') } finally { setSaving(false) }
   }
-  return <section className="panel movement-card bonus-list"><PanelTitle icon={Gift} title="Bonos" meta={`${rows.filter(row => !row.recuperado).length} otorgados · ${rows.filter(row => row.recuperado).length} recuperados`} action={<button className="icon-button" title="Agregar bono" onClick={() => setOpen(true)}><Plus size={15} /></button>} /><div className="entry-form"><input placeholder="$ Insertar bono otorgado" value={value} onChange={(event) => setValue(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') save() }} /><button className="send-button" title="Agregar bono" onClick={save}><ArrowLeftRight size={14} /></button></div><small className="section-kicker">Últimos bonos</small>{rows.slice(0, 8).map(row => <div className="movement-row" key={row.id}><span className={row.recuperado ? 'success' : 'warning'}>{row.recuperado ? 'Recuperado' : 'Otorgado'}</span><time>{new Date(row.fecha_hora_creacion).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</time><b>{money.format(row.valor)}</b></div>)}{!rows.length && <EmptyInline text="No hay bonos registrados." />}{open && <div className="modal-backdrop" onClick={() => !saving && setOpen(false)}><div className="modal bonus-entry-modal" onClick={(event) => event.stopPropagation()}><button className="modal-close" title="Cerrar" onClick={() => setOpen(false)}><X size={18} /></button><div className="modal-icon"><Gift size={20} /></div><h2>Agregar bono</h2><p>Elegí el tipo, indicá el monto y confirmá.</p><label className="modal-field"><span>Tipo</span><select value={recovered ? 'recuperado' : 'otorgado'} onChange={(event) => setRecovered(event.target.value === 'recuperado')}><option value="otorgado">Otorgado</option><option value="recuperado">Recuperado</option></select></label><label className="modal-field"><span>Monto</span><AmountInput value={value} onChange={setValue} /></label><label className="modal-field"><span>Nota</span><input value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Nota del bono" /></label><div className="modal-actions"><button className="ghost-button" onClick={() => setOpen(false)}>Cancelar</button><button className="close-button" onClick={save} disabled={saving}>{saving ? 'Guardando...' : 'Guardar'} <Check size={15} /></button></div></div></div>}</section>
+  return <section className="panel movement-card bonus-list"><PanelTitle icon={Gift} title="Bonos" meta={`${rows.filter(row => !row.recuperado).length} otorgados · ${rows.filter(row => row.recuperado).length} recuperados`} action={<button className="icon-button" title="Agregar bono" onClick={() => setOpen(true)}><Plus size={15} /></button>} /><div className="entry-form"><input placeholder="$ Insertar bono otorgado" value={value} onChange={(event) => setValue(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') save() }} /><button className="send-button" title="Agregar bono" onClick={save}><ArrowLeftRight size={14} /></button></div><small className="section-kicker">Últimos bonos</small>{rows.slice(0, 8).map(row => <div className="movement-row" key={row.id}><span className={row.recuperado ? 'success' : 'warning'}>{row.recuperado ? 'Recuperado' : 'Otorgado'}</span><time>{new Date(row.fecha_hora_creacion).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</time><b>{money.format(row.valor)}</b></div>)}{!rows.length && <EmptyInline text="No hay bonos registrados." />}{open && <div className="modal-backdrop" onClick={() => !saving && setOpen(false)}><div className="modal bonus-entry-modal" onClick={(event) => event.stopPropagation()}><button className="modal-close" title="Cerrar" onClick={() => setOpen(false)}><X size={18} /></button><div className="modal-icon"><Gift size={20} /></div><h2>Agregar bono</h2><p>Elegí el tipo, indicá el monto y confirmá.</p><label className="modal-field"><span>Tipo</span><select value={recovered ? 'recuperado' : 'otorgado'} onChange={(event) => setRecovered(event.target.value === 'recuperado')}><option value="otorgado">Otorgado</option><option value="recuperado">Recuperado</option></select></label><label className="modal-field"><span>Monto</span><AmountInput value={value} onChange={setValue} /></label><label className="modal-field"><span>Origen</span><select value={platformOrigin} onChange={event => setPlatformOrigin(event.target.value)}><option value="">Sin clasificar</option><option value="1">Ganamos</option><option value="2">MultiPanel</option></select></label><label className="modal-field"><span>Nota</span><input value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Nota del bono" /></label><div className="modal-actions"><button className="ghost-button" onClick={() => setOpen(false)}>Cancelar</button><button className="close-button" onClick={save} disabled={saving}>{saving ? 'Guardando...' : 'Guardar'} <Check size={15} /></button></div></div></div>}</section>
 }
 function EmptyInline({ text }) { return <p className="empty-inline">{text}</p> }
 function PanelTitle({ icon: Icon, title, meta, action }) { return <div className="panel-title"><div><Icon size={16} /><h2>{title}</h2>{meta && <small>{meta}</small>}</div>{action && <span className="panel-action">{action}</span>}</div> }
@@ -6038,6 +6061,91 @@ function ShiftCloseModal({ data, boxId, onClose, onClosed, setToast }) {
       </footer>
     </form>
   </div>
+}
+
+function GanamosAccountSettings({ platforms = [] }) {
+  const [accounts, setAccounts] = useState([])
+  const [drafts, setDrafts] = useState({})
+  const [loading, setLoading] = useState(true)
+  const [savingId, setSavingId] = useState(null)
+  const [error, setError] = useState('')
+  const [status, setStatus] = useState('')
+
+  useEffect(() => {
+    let active = true
+    loadGanamosAccounts().then(result => {
+      if (active) setAccounts(result)
+    }).catch(reason => {
+      if (active) setError(reason.message || 'No se pudieron cargar las cuentas de Ganamos.')
+    }).finally(() => {
+      if (active) setLoading(false)
+    })
+    return () => { active = false }
+  }, [])
+
+  const save = async (event, platform) => {
+    event.preventDefault()
+    const draft = drafts[platform.id] || {}
+    const account = accounts.find(item => String(item.plataforma_id) === String(platform.id))
+    const username = String(draft.username ?? account?.username ?? '').trim()
+    setSavingId(platform.id)
+    setError('')
+    setStatus('')
+    try {
+      const result = await saveGanamosAccount({
+        platformId: platform.id,
+        username,
+        password: draft.password || '',
+      })
+      setAccounts(current => [
+        ...current.filter(item => String(item.plataforma_id) !== String(platform.id)),
+        result.account,
+      ])
+      setDrafts(current => ({ ...current, [platform.id]: { username, password: '' } }))
+      setStatus(`Cuenta de ${platform.nombre} guardada cifrada en el servidor.`)
+    } catch (reason) {
+      setError(reason.message || 'No se pudo guardar la cuenta de Ganamos.')
+    } finally {
+      setSavingId(null)
+    }
+  }
+
+  const remove = async platform => {
+    if (!window.confirm(`¿Eliminar la cuenta de Ganamos asociada a ${platform.nombre}?`)) return
+    setSavingId(platform.id)
+    setError('')
+    setStatus('')
+    try {
+      await deleteGanamosAccount(platform.id)
+      setAccounts(current => current.filter(item => String(item.plataforma_id) !== String(platform.id)))
+      setDrafts(current => ({ ...current, [platform.id]: { username: '', password: '' } }))
+      setStatus(`Cuenta de ${platform.nombre} eliminada.`)
+    } catch (reason) {
+      setError(reason.message || 'No se pudo eliminar la cuenta de Ganamos.')
+    } finally {
+      setSavingId(null)
+    }
+  }
+
+  return <section className="config-card platform-credentials-card">
+    <div className="config-list-head"><h3>Cuentas de Ganamos por plataforma</h3><span>Caja activa</span></div>
+    <p className="platform-credentials-note">Las credenciales se cifran en el servidor. La contraseña nunca vuelve a mostrarse en Caja.</p>
+    {loading && <p className="platform-credentials-message">Cargando configuración…</p>}
+    {!loading && platforms.filter(platform => platform.id != null).map(platform => {
+      const account = accounts.find(item => String(item.plataforma_id) === String(platform.id))
+      const draft = drafts[platform.id] || {}
+      const saving = savingId != null && String(savingId) === String(platform.id)
+      return <form className="platform-credential-row" key={platform.id} onSubmit={event => save(event, platform)}>
+        <div className="platform-credential-title"><i style={{ backgroundColor: platform.colorHex || '#bb91ee' }} /><strong>{platform.nombre}</strong><span>{account ? 'Configurada' : 'Sin configurar'}</span></div>
+        <label><span>Usuario de Ganamos</span><input autoComplete="username" value={draft.username ?? account?.username ?? ''} onChange={event => setDrafts(current => ({ ...current, [platform.id]: { ...current[platform.id], username: event.target.value } }))} disabled={saving} /></label>
+        <label><span>Contraseña{account ? ' · opcional para mantener la actual' : ''}</span><input type="password" autoComplete="new-password" value={draft.password || ''} onChange={event => setDrafts(current => ({ ...current, [platform.id]: { ...current[platform.id], password: event.target.value } }))} placeholder={account ? 'Guardada de forma cifrada' : 'Ingresar contraseña'} disabled={saving} /></label>
+        <div className="platform-credential-actions"><button type="submit" className="config-add" disabled={saving}>{saving ? 'Guardando…' : account ? 'Actualizar cuenta' : 'Guardar cuenta'}</button>{account && <button type="button" className="delete-button" title={`Eliminar cuenta de ${platform.nombre}`} onClick={() => remove(platform)} disabled={saving}>Eliminar</button>}</div>
+      </form>
+    })}
+    {!loading && !platforms.some(platform => platform.id != null) && <p className="platform-credentials-message">Creá primero una plataforma para esta caja.</p>}
+    {error && <p className="platform-credentials-error" role="alert">{error}</p>}
+    {status && <p className="platform-credentials-message" role="status">{status}</p>}
+  </section>
 }
 
 function LiveSettings({ data, selectedBoxId, setToast, onSaved, onCloseBox }) {
@@ -7062,6 +7170,8 @@ function LiveSettings({ data, selectedBoxId, setToast, onSaved, onCloseBox }) {
             await persistUpdate(() => createPlatform({ name: 'Nueva plataforma', colorId: localData.colors?.[0]?.id ?? null, boxId: currentBoxId }), 'Plataforma creada en Supabase')
           }}><Plus size={15} /> Agregar plataforma</button>
         </section>
+
+        <GanamosAccountSettings key={currentBoxId || 'no-box'} platforms={draft.platforms} />
 
         <section className="config-card">
           <div className="config-list-head"><h3>Subplataformas</h3><span>{draft.subplatforms.length} elementos</span></div>

@@ -607,6 +607,7 @@ CREATE TABLE lineas_bonos (
     valor NUMERIC(14,2) NOT NULL,
     recuperado BOOLEAN NOT NULL DEFAULT FALSE,
     es_publicidad BOOLEAN NOT NULL DEFAULT FALSE,
+    plataforma_origen SMALLINT CHECK (plataforma_origen IN (1, 2)),
     notas TEXT,
     fecha_hora_creacion TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
