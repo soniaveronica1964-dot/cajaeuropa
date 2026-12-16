@@ -98,16 +98,19 @@ export function decryptSecret(account) {
 export const encryptPassword = encryptSecret
 export const decryptPassword = decryptSecret
 
-function parseSetCookie(response) {
+export function parseSetCookie(response) {
   const getSetCookie = response.headers.getSetCookie
   const setCookies = typeof getSetCookie === 'function'
     ? getSetCookie.call(response.headers)
     : (response.headers.get('set-cookie') || '').split(/,(?=\s*[^;,\s]+=)/)
-  const cookies = setCookies.map(value => value.split(';', 1)[0].trim()).filter(Boolean)
-  if (!cookies.some(cookie => cookie.toLowerCase().startsWith('session='))) {
+  const sessionCookies = setCookies
+    .map(value => value.split(';', 1)[0].trim())
+    .filter(cookie => /^session=.+$/i.test(cookie))
+  const sessionCookie = sessionCookies[sessionCookies.length - 1]
+  if (!sessionCookie) {
     throw new HttpError(502, 'Ganamos no devolvió la cookie de sesión esperada al iniciar sesión.')
   }
-  return cookies.join('; ')
+  return sessionCookie
 }
 
 function agentIdFromCookie(cookieHeader) {
@@ -138,7 +141,14 @@ export async function loginGanamos(username, password) {
     body: JSON.stringify({ username, password }),
     signal: AbortSignal.timeout(15000),
   })
-  if (!response.ok) throw new HttpError(502, `Ganamos rechazó el inicio de sesión (HTTP ${response.status}).`)
+  if (!response.ok) {
+    console.warn('Ganamos login rejected:', {
+      status: response.status,
+      server: response.headers.get('server') || null,
+      cfRay: response.headers.get('cf-ray') || null,
+    })
+    throw new HttpError(502, `Ganamos rechazó el inicio de sesión (HTTP ${response.status}).`)
+  }
   let result
   try {
     result = await response.json()
