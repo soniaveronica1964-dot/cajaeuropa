@@ -1,5 +1,6 @@
 import React, { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { ArrowRight, Landmark, LockKeyhole, Mail, ShieldCheck } from 'lucide-react'
 import App from './App'
 import { authSupabase as supabase } from './lib/supabase'
 import './styles.css'
@@ -59,17 +60,49 @@ function AuthGate() {
   }
 
   if (!supabase) return <App />
-  if (loading) return <div className="auth-screen"><div className="auth-card">Comprobando sesión segura…</div></div>
+  if (loading) return <main className="auth-screen">
+    <div className="auth-layout auth-loading">
+      <div className="auth-loading-mark"><Landmark size={24} strokeWidth={1.6} /></div>
+      <span>Comprobando sesión segura…</span>
+    </div>
+  </main>
   if (!session) return <main className="auth-screen">
-    <form className="auth-card" onSubmit={signIn}>
-      <div className="auth-brand"><strong>Caja Europa</strong><span>Control operativo</span></div>
-      <h1>Iniciar sesión</h1>
-      <p>Ingresá con tu cuenta autorizada de Caja.</p>
-      <label><span>Correo electrónico</span><input type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} required disabled={submitting} /></label>
-      <label><span>Contraseña</span><input type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required disabled={submitting} /></label>
-      {error && <div className="auth-error" role="alert">{error}</div>}
-      <button type="submit" disabled={submitting}>{submitting ? 'Ingresando…' : 'Ingresar'}</button>
-    </form>
+    <section className="auth-layout">
+      <aside className="auth-aside">
+        <div className="auth-brand">
+          <div className="auth-brand-mark"><Landmark size={21} strokeWidth={1.7} /></div>
+          <div><strong>Caja Europa</strong><span>CONTROL OPERATIVO</span></div>
+        </div>
+        <div className="auth-art" aria-hidden="true">
+          <div className="auth-art-orbit auth-art-orbit-outer" />
+          <div className="auth-art-orbit auth-art-orbit-inner" />
+          <div className="auth-art-glow" />
+          <div className="auth-art-icon"><Landmark size={62} strokeWidth={1.2} /></div>
+          <span className="auth-art-dot auth-art-dot-one" />
+          <span className="auth-art-dot auth-art-dot-two" />
+        </div>
+        <div className="auth-aside-copy">
+          <span className="auth-eyebrow"><i /> ESPACIO DE TRABAJO</span>
+          <h2>Todo en orden.<br /><span>Cada turno cuenta.</span></h2>
+          <p>Tu espacio de control operativo, listo para continuar.</p>
+        </div>
+        <div className="auth-aside-footer"><ShieldCheck size={15} strokeWidth={1.8} /><span>Acceso exclusivo para el equipo</span></div>
+      </aside>
+      <form className="auth-card" onSubmit={signIn}>
+        <div className="auth-card-heading">
+          <span className="auth-eyebrow">BIENVENIDO DE NUEVO</span>
+          <h1>Iniciar sesión</h1>
+          <p>Ingresá con tu cuenta autorizada de Caja.</p>
+        </div>
+        <div className="auth-fields">
+          <label><span>Correo electrónico</span><div className="auth-input-wrap"><Mail size={17} strokeWidth={1.7} aria-hidden="true" /><input type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} required disabled={submitting} placeholder="nombre@equipo.com" /></div></label>
+          <label><span>Contraseña</span><div className="auth-input-wrap"><LockKeyhole size={17} strokeWidth={1.7} aria-hidden="true" /><input type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required disabled={submitting} placeholder="Tu contraseña" /></div></label>
+        </div>
+        {error && <div className="auth-error" role="alert">{error}</div>}
+        <button type="submit" disabled={submitting}><span>{submitting ? 'Ingresando…' : 'Ingresar'}</span><ArrowRight size={17} strokeWidth={2} /></button>
+        <div className="auth-card-note"><LockKeyhole size={13} strokeWidth={1.8} /><span>Conexión privada · Caja Europa</span></div>
+      </form>
+    </section>
   </main>
   return <App authUser={session.user} onSignOut={signOut} />
 }
