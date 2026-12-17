@@ -3024,7 +3024,7 @@ function BonusPlatformButton({ value, platforms, colors, onClick }) {
   const info = value ? bonusPlatformInfo(value, platforms, colors) : { name: 'Sin plataforma', initial: '–', color: '#858d8d' }
   return <button
     type="button"
-    className="bonus-origin-button"
+    className={`bonus-origin-button${value ? '' : ' is-empty'}`}
     title={`Origen: ${info.name}. Cambiar plataforma`}
     aria-label={`Origen del bono: ${info.name}. Cambiar plataforma`}
     style={{ '--bonus-origin-color': info.color }}
