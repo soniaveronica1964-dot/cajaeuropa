@@ -757,6 +757,12 @@ function App({ authUser, onSignOut, onUpdateProfile }) {
   const selectedBox = appData?.boxes?.find(boxItem => String(boxItem.id) === String(selectedBoxId))
   const activeBox = shift?.cajas?.nombre ?? selectedBox?.nombre ?? 'Sin caja'
   const boxAccentColor = selectedBox?.colores?.hex || selectedBoxAccent
+  const boxAccentColorName = selectedBox?.colores?.nombre
+    || appData?.colors?.find(color => normalizeProfileColor(color.hex) === normalizeProfileColor(boxAccentColor))?.nombre
+  const defaultBoxName = selectedBox?.nombre || activeBox
+  const defaultAccentLabel = boxAccentColorName
+    ? `${boxAccentColorName} (${boxAccentColor.toUpperCase()})`
+    : boxAccentColor.toUpperCase()
   const accentColor = normalizeProfileColor(authUser?.user_metadata?.profile_color) || boxAccentColor
   const cashTotal = shift && !shift.abierto && shift.caja_final != null
     ? Number(shift.caja_final)
@@ -1234,7 +1240,9 @@ function App({ authUser, onSignOut, onUpdateProfile }) {
       />}
       {accountOpen && authUser && <AccountModal
         user={authUser}
-        defaultAccentColor={boxAccentColor}
+        colors={appData?.colors || []}
+        defaultBoxName={defaultBoxName}
+        defaultAccentLabel={defaultAccentLabel}
         onClose={() => setAccountOpen(false)}
         onSignOut={onSignOut}
         onUpdateProfile={onUpdateProfile}
@@ -1263,11 +1271,16 @@ function App({ authUser, onSignOut, onUpdateProfile }) {
   )
 }
 
-function AccountModal({ user, defaultAccentColor, onClose, onSignOut, onUpdateProfile, onSaved }) {
+function AccountModal({ user, colors = [], defaultBoxName, defaultAccentLabel, onClose, onSignOut, onUpdateProfile, onSaved }) {
   const [displayName, setDisplayName] = useState(getAuthDisplayName(user))
   const [profileColor, setProfileColor] = useState(() => normalizeProfileColor(user?.user_metadata?.profile_color))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const profileColorOptions = colors
+    .map(color => ({ ...color, normalizedHex: normalizeProfileColor(color.hex) }))
+    .filter((color, index, options) => color.normalizedHex && options.findIndex(option => option.normalizedHex === color.normalizedHex) === index)
+  const hasSavedColorOption = profileColorOptions.some(color => color.normalizedHex === profileColor)
+  const hasUnavailableProfileColor = Boolean(profileColor && !hasSavedColorOption)
 
   const save = async event => {
     event.preventDefault()
@@ -1320,22 +1333,24 @@ function AccountModal({ user, defaultAccentColor, onClose, onSignOut, onUpdatePr
         <label className="account-modal-field">
           <span>Color de la interfaz</span>
           <select
-            value={profileColor ? 'custom' : 'default'}
-            onChange={event => setProfileColor(event.target.value === 'default'
-              ? null
-              : profileColor || normalizeProfileColor(defaultAccentColor) || '#72d7ca')}
+            value={profileColor || 'default'}
+            onChange={event => setProfileColor(event.target.value === 'default' ? null : normalizeProfileColor(event.target.value))}
             disabled={busy}
           >
-            <option value="default">Predeterminado — usar el color de la caja</option>
-            <option value="custom">Personalizado</option>
+            <option value="default">Predeterminado — {defaultBoxName}: {defaultAccentLabel}</option>
+            {profileColorOptions.map(color => <option value={color.normalizedHex} key={color.id}>
+              {color.nombre || 'Color sin nombre'} ({color.normalizedHex.toUpperCase()})
+            </option>)}
+            {hasUnavailableProfileColor && <option value={profileColor}>
+              Color guardado anterior, fuera de la lista ({profileColor.toUpperCase()})
+            </option>}
           </select>
         </label>
-        {profileColor && <label className="account-modal-color">
-          <span>Color personalizado</span>
-          <input type="color" value={profileColor} onChange={event => setProfileColor(normalizeProfileColor(event.target.value))} disabled={busy} />
-          <code>{profileColor.toUpperCase()}</code>
-        </label>}
-        <p className="account-modal-hint">El correo sigue siendo tu usuario para iniciar sesión. El color personalizado no afecta la captura de cámara.</p>
+        <p className="account-modal-hint">
+          {hasUnavailableProfileColor
+            ? 'El color guardado anteriormente no está en la lista. Elegí un color disponible o Predeterminado para cambiarlo.'
+            : 'El correo sigue siendo tu usuario para iniciar sesión. El color de interfaz no afecta la captura de cámara.'}
+        </p>
         {error && <p className="account-modal-error" role="alert">{error}</p>}
         <footer className="account-modal-footer">
           <button type="button" className="account-sign-out" onClick={signOut} disabled={busy}><LogOut size={14} /> Cerrar sesión</button>
