@@ -796,16 +796,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   font-size: 12px;
 }
 .account-modal-field input:focus { border-color: var(--accent); }
-.account-modal-field select {
-  width: 100%;
-  min-height: 36px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: rgba(15, 25, 25, 0.9);
-  color: var(--text);
-  font-size: 11px;
-}
 .account-modal-hint { margin: 8px 0 0 !important; font-size: 10px !important; }
 .account-modal-error { margin: 10px 0 0 !important; color: var(--red) !important; font-size: 10px !important; }
 .account-modal-footer {
@@ -835,8 +825,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .account-sign-out { background: transparent; color: var(--red); }
 .account-cancel { background: transparent; color: var(--muted-2); }
 .account-save { border-color: var(--accent-border) !important; background: var(--accent-soft); color: var(--cyan); }
-.app-shell[data-theme='light'] .account-modal-field input,
-.app-shell[data-theme='light'] .account-modal-field select { background: #f7faf8; }
+.app-shell[data-theme='light'] .account-modal-field input { background: #f7faf8; }
 
 .main-content {
   flex: 1;

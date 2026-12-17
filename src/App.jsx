@@ -760,9 +760,7 @@ function App({ authUser, onSignOut, onUpdateProfile }) {
   const boxAccentColorName = selectedBox?.colores?.nombre
     || appData?.colors?.find(color => normalizeProfileColor(color.hex) === normalizeProfileColor(boxAccentColor))?.nombre
   const defaultBoxName = selectedBox?.nombre || activeBox
-  const defaultAccentLabel = boxAccentColorName
-    ? `${boxAccentColorName} (${boxAccentColor.toUpperCase()})`
-    : boxAccentColor.toUpperCase()
+  const defaultAccentLabel = boxAccentColorName || 'Color asignado'
   const accentColor = normalizeProfileColor(authUser?.user_metadata?.profile_color) || boxAccentColor
   const cashTotal = shift && !shift.abierto && shift.caja_final != null
     ? Number(shift.caja_final)
@@ -1241,6 +1239,7 @@ function App({ authUser, onSignOut, onUpdateProfile }) {
       {accountOpen && authUser && <AccountModal
         user={authUser}
         colors={appData?.colors || []}
+        defaultAccentColor={boxAccentColor}
         defaultBoxName={defaultBoxName}
         defaultAccentLabel={defaultAccentLabel}
         onClose={() => setAccountOpen(false)}
@@ -1271,7 +1270,7 @@ function App({ authUser, onSignOut, onUpdateProfile }) {
   )
 }
 
-function AccountModal({ user, colors = [], defaultBoxName, defaultAccentLabel, onClose, onSignOut, onUpdateProfile, onSaved }) {
+function AccountModal({ user, colors = [], defaultAccentColor, defaultBoxName, defaultAccentLabel, onClose, onSignOut, onUpdateProfile, onSaved }) {
   const [displayName, setDisplayName] = useState(getAuthDisplayName(user))
   const [profileColor, setProfileColor] = useState(() => normalizeProfileColor(user?.user_metadata?.profile_color))
   const [error, setError] = useState('')
@@ -1279,8 +1278,29 @@ function AccountModal({ user, colors = [], defaultBoxName, defaultAccentLabel, o
   const profileColorOptions = colors
     .map(color => ({ ...color, normalizedHex: normalizeProfileColor(color.hex) }))
     .filter((color, index, options) => color.normalizedHex && options.findIndex(option => option.normalizedHex === color.normalizedHex) === index)
-  const hasSavedColorOption = profileColorOptions.some(color => color.normalizedHex === profileColor)
+  const savedColorOption = profileColorOptions.find(color => color.normalizedHex === profileColor)
+  const hasSavedColorOption = Boolean(savedColorOption)
   const hasUnavailableProfileColor = Boolean(profileColor && !hasSavedColorOption)
+  const profileColorSelectOptions = [
+    {
+      id: 'profile-default',
+      nombre: `Predeterminado — ${defaultBoxName}: ${defaultAccentLabel}`,
+      hex: normalizeProfileColor(defaultAccentColor) || '#72d7ca',
+    },
+    ...profileColorOptions.map(color => ({
+      id: `profile-color-${color.id}`,
+      nombre: color.nombre || 'Color sin nombre',
+      hex: color.normalizedHex,
+    })),
+    ...(hasUnavailableProfileColor ? [{
+      id: 'profile-legacy',
+      nombre: 'Color guardado anterior, fuera de la lista',
+      hex: profileColor,
+    }] : []),
+  ]
+  const selectedProfileColorId = savedColorOption
+    ? `profile-color-${savedColorOption.id}`
+    : hasUnavailableProfileColor ? 'profile-legacy' : 'profile-default'
 
   const save = async event => {
     event.preventDefault()
@@ -1332,19 +1352,20 @@ function AccountModal({ user, colors = [], defaultBoxName, defaultAccentLabel, o
         </label>
         <label className="account-modal-field">
           <span>Color de la interfaz</span>
-          <select
-            value={profileColor || 'default'}
-            onChange={event => setProfileColor(event.target.value === 'default' ? null : normalizeProfileColor(event.target.value))}
+          <ColorSelect
+            colors={profileColorSelectOptions}
+            value={selectedProfileColorId}
+            ariaLabel="Color de la interfaz"
             disabled={busy}
-          >
-            <option value="default">Predeterminado — {defaultBoxName}: {defaultAccentLabel}</option>
-            {profileColorOptions.map(color => <option value={color.normalizedHex} key={color.id}>
-              {color.nombre || 'Color sin nombre'} ({color.normalizedHex.toUpperCase()})
-            </option>)}
-            {hasUnavailableProfileColor && <option value={profileColor}>
-              Color guardado anterior, fuera de la lista ({profileColor.toUpperCase()})
-            </option>}
-          </select>
+            showHex={false}
+            onChange={colorId => {
+              if (colorId === 'profile-default') setProfileColor(null)
+              else if (colorId !== 'profile-legacy') {
+                const selectedColor = profileColorOptions.find(color => `profile-color-${color.id}` === String(colorId))
+                if (selectedColor) setProfileColor(selectedColor.normalizedHex)
+              }
+            }}
+          />
         </label>
         <p className="account-modal-hint">
           {hasUnavailableProfileColor
@@ -5367,7 +5388,7 @@ function LegacyBonusList({ shiftId, rows, onSaved, setToast }) {
 function EmptyInline({ text }) { return <p className="empty-inline">{text}</p> }
 function PanelTitle({ icon: Icon, title, meta, action }) { return <div className="panel-title"><div><Icon size={16} /><h2>{title}</h2>{meta && <small>{meta}</small>}</div>{action && <span className="panel-action">{action}</span>}</div> }
 
-function ColorSelect({ colors = [], value, onChange, ariaLabel, allowNone = false }) {
+function ColorSelect({ colors = [], value, onChange, ariaLabel, allowNone = false, showHex = true, disabled = false }) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef(null)
   const triggerRef = useRef(null)
@@ -5409,7 +5430,7 @@ function ColorSelect({ colors = [], value, onChange, ariaLabel, allowNone = fals
       aria-label={ariaLabel}
       aria-haspopup="listbox"
       aria-expanded={open}
-      disabled={!options.length}
+      disabled={disabled || !options.length}
       onClick={() => setOpen(current => !current)}
       onKeyDown={event => {
         if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) {
@@ -5441,7 +5462,7 @@ function ColorSelect({ colors = [], value, onChange, ariaLabel, allowNone = fals
         >
           <span className={`color-select-swatch ${color.hex ? '' : 'empty'}`} style={color.hex ? { '--swatch-color': color.hex } : undefined} />
           <span className="color-select-option-name">{color.nombre}</span>
-          {color.hex && <small>{color.hex}</small>}
+          {showHex && color.hex && <small>{color.hex}</small>}
           {selected && <Check size={13} aria-hidden="true" />}
         </button>
       })}
