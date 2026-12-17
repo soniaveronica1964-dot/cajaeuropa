@@ -126,6 +126,7 @@ import {
   loadCurrentShiftData,
   loadPendingShiftTasks,
   loadShiftHistory,
+  loadStatistics,
   getAccountByHolderWallet,
   deleteAppImage,
   getStoragePublicUrl,
@@ -178,7 +179,7 @@ import {
   waitForPendingDatabaseWrites,
 } from './lib/supabase'
 import SnapshotReport from './SnapshotReport'
-import Statistics from './Statistics'
+import Statistics, { makeStatisticsRows } from './Statistics'
 import { deleteGanamosAccount, loadGanamosAccounts, saveGanamosAccount } from './lib/platformApi'
 
 const money = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 })
@@ -1402,6 +1403,30 @@ function shiftDateKey(shift) {
   return Number.isNaN(date.getTime()) ? '' : localDateKey(date)
 }
 
+const historicalShiftPeriods = [
+  { id: 'morning', label: 'Mañana' },
+  { id: 'afternoon', label: 'Tarde' },
+  { id: 'night', label: 'Noche' },
+]
+
+function historicalShiftPeriod(shift) {
+  const name = [shift.dias_turno?.tipos_turno?.nombre, shift.dias_turno?.nombre]
+    .filter(Boolean)
+    .join(' ')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('es')
+  if (name.includes('manana')) return 'morning'
+  if (name.includes('tarde')) return 'afternoon'
+  if (name.includes('noche')) return 'night'
+
+  const startHour = Number(String(shift.dias_turno?.hora_inicio || '').split(':')[0])
+  if (!Number.isInteger(startHour) || startHour < 0 || startHour > 23) return null
+  if (startHour < 8) return 'night'
+  if (startHour < 16) return 'morning'
+  return 'afternoon'
+}
+
 function HistoricalShiftPicker({ boxes, defaultBoxId, onClose, onOpenShift }) {
   const today = new Date()
   const [shifts, setShifts] = useState([])
@@ -1411,6 +1436,9 @@ function HistoricalShiftPicker({ boxes, defaultBoxId, onClose, onOpenShift }) {
   const [visibleMonth, setVisibleMonth] = useState(new Date(today.getFullYear(), today.getMonth(), 1))
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [calendarStatistics, setCalendarStatistics] = useState([])
+  const [calendarStatisticsLoading, setCalendarStatisticsLoading] = useState(false)
+  const [calendarStatisticsError, setCalendarStatisticsError] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -1434,6 +1462,34 @@ function HistoricalShiftPicker({ boxes, defaultBoxId, onClose, onOpenShift }) {
   }, [defaultBoxId])
 
   useEffect(() => {
+    if (!selectedBoxId) {
+      setCalendarStatistics([])
+      setCalendarStatisticsError('')
+      setCalendarStatisticsLoading(false)
+      return undefined
+    }
+
+    let cancelled = false
+    const monthStart = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1)
+    const nextMonthStart = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + 1, 1)
+    const monthEnd = new Date(nextMonthStart.getTime() - 1)
+    setCalendarStatistics([])
+    setCalendarStatisticsError('')
+    setCalendarStatisticsLoading(true)
+    loadStatistics(monthStart.toISOString(), monthEnd.toISOString(), selectedBoxId)
+      .then(data => {
+        if (!cancelled) setCalendarStatistics(makeStatisticsRows(data, boxes))
+      })
+      .catch(error => {
+        if (!cancelled) setCalendarStatisticsError(error.message || 'No se pudieron cargar las diferencias del calendario.')
+      })
+      .finally(() => {
+        if (!cancelled) setCalendarStatisticsLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [boxes, selectedBoxId, visibleMonth])
+
+  useEffect(() => {
     const closeOnEscape = event => {
       if (event.key === 'Escape') onClose()
     }
@@ -1445,6 +1501,25 @@ function HistoricalShiftPicker({ boxes, defaultBoxId, onClose, onOpenShift }) {
   shifts.forEach(shift => {
     const dateKey = shiftDateKey(shift)
     if (dateKey) shiftsByDate.set(dateKey, (shiftsByDate.get(dateKey) || 0) + 1)
+  })
+  const outcomesByDate = new Map()
+  calendarStatistics.forEach(shift => {
+    const dateKey = shiftDateKey(shift)
+    const period = historicalShiftPeriod(shift)
+    if (!dateKey || !period) return
+    const outcomes = outcomesByDate.get(dateKey) || {}
+    const previous = outcomes[period]
+    const startedAt = new Date(shift.fecha_hora_inicio).getTime()
+    if (previous && previous.startedAt > startedAt) return
+
+    const difference = Number(shift.realDifference)
+    const available = !shift.abierto && shift.caja_final != null && Number.isFinite(difference)
+    outcomes[period] = {
+      startedAt,
+      difference,
+      status: !available ? 'unavailable' : difference > 0 ? 'positive' : difference < 0 ? 'negative' : 'zero',
+    }
+    outcomesByDate.set(dateKey, outcomes)
   })
   const selectedDayShifts = shifts.filter(shift => (
     String(shift.caja_id) === selectedBoxId && shiftDateKey(shift) === selectedDate
@@ -1498,19 +1573,45 @@ function HistoricalShiftPicker({ boxes, defaultBoxId, onClose, onOpenShift }) {
             </div>
             <div className="historical-calendar-grid" role="group" aria-label="Calendario de turnos">
               {['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((day, index) => <span className="historical-calendar-weekday" key={`${day}-${index}`}>{day}</span>)}
-              {calendarDays.map((calendarDay, index) => calendarDay
-                ? <button
+              {calendarDays.map((calendarDay, index) => {
+                if (!calendarDay) return <span className="historical-calendar-empty" key={`empty-${index}`} />
+                const outcomes = outcomesByDate.get(calendarDay.key) || {}
+                const shiftDetails = historicalShiftPeriods.map(period => {
+                  const outcome = outcomes[period.id]
+                  if (!outcome) return `${period.label}: sin turno`
+                  if (outcome.status === 'unavailable') return `${period.label}: diferencia no disponible`
+                  return `${period.label}: diferencia real ${outcome.status === 'positive' ? 'positiva' : outcome.status === 'negative' ? 'negativa' : 'cero'}, ${moneyWithCents.format(outcome.difference)}`
+                })
+                const anyBoxShifts = shiftsByDate.has(calendarDay.key)
+                const dayDescription = `${calendarDay.date.toLocaleDateString('es-AR')}${anyBoxShifts ? `, ${shiftsByDate.get(calendarDay.key)} turnos registrados` : ', sin turnos registrados'}; ${shiftDetails.join('; ')}`
+                return <button
                   type="button"
                   key={calendarDay.key}
-                  className={`historical-calendar-day${calendarDay.key === selectedDate ? ' selected' : ''}${shiftsByDate.has(calendarDay.key) ? ' has-shifts' : ' no-shifts'}${calendarDay.key === localDateKey(today) ? ' today' : ''}`}
-                  aria-label={`${calendarDay.date.toLocaleDateString('es-AR')}${shiftsByDate.has(calendarDay.key) ? `, ${shiftsByDate.get(calendarDay.key)} turnos` : ', sin turnos'}`}
+                  className={`historical-calendar-day${calendarDay.key === selectedDate ? ' selected' : ''}${anyBoxShifts ? ' has-shifts' : ' no-shifts'}${calendarDay.key === localDateKey(today) ? ' today' : ''}`}
+                  aria-label={dayDescription}
                   aria-pressed={calendarDay.key === selectedDate}
-                  title={shiftsByDate.has(calendarDay.key) ? `${shiftsByDate.get(calendarDay.key)} turnos registrados` : 'Sin turnos registrados'}
+                  title={dayDescription}
                   onClick={() => chooseDate(calendarDay.key)}
-                >{calendarDay.day}</button>
-                : <span className="historical-calendar-empty" key={`empty-${index}`} />)}
+                >
+                  {calendarDay.day}
+                  <span className="historical-calendar-day-dots" aria-hidden="true">
+                    {historicalShiftPeriods.map(period => <i className={`historical-calendar-dot-${outcomes[period.id]?.status || 'unavailable'}`} key={period.id} />)}
+                  </span>
+                </button>
+              })}
             </div>
-            <div className="historical-calendar-legend"><span><i className="has-shifts" />Día con turnos</span><span><i />Sin turnos</span></div>
+            <div className="historical-calendar-legend">
+              <span className="historical-calendar-period-order">
+                <i className="historical-calendar-dot-unavailable" />Mañana
+                <i className="historical-calendar-dot-unavailable" />Tarde
+                <i className="historical-calendar-dot-unavailable" />Noche
+              </span>
+              <span><i className="historical-calendar-dot-positive" />Diferencia positiva</span>
+              <span><i className="historical-calendar-dot-negative" />Diferencia negativa</span>
+              <span><i className="historical-calendar-dot-zero" />Cero o sin turno/dato</span>
+            </div>
+            {calendarStatisticsLoading && <p className="historical-shift-message">Cargando diferencias del mes…</p>}
+            {calendarStatisticsError && <p className="historical-shift-message is-error">{calendarStatisticsError}</p>}
           </div>
           <div className="historical-shift-fields">
             <label><span>Caja</span><select value={selectedBoxId} onChange={event => chooseBox(event.target.value)} disabled={loading || !boxes.length}>

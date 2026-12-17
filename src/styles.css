@@ -4087,13 +4087,15 @@ input[type="time"] { color-scheme: dark; }
   font-weight: 700;
   text-align: center;
 }
-.historical-calendar-empty { min-height: 36px; }
+.historical-calendar-empty { min-height: 42px; }
 .historical-calendar-day {
   position: relative;
   display: grid;
+  grid-template-rows: minmax(0, 1fr) 4px;
   place-items: center;
   min-width: 0;
-  min-height: 36px;
+  min-height: 42px;
+  padding: 3px 0 4px;
   border: 1px solid transparent;
   border-radius: 7px;
   background: transparent;
@@ -4102,14 +4104,35 @@ input[type="time"] { color-scheme: dark; }
 }
 .historical-calendar-day:hover { border-color: var(--accent-border); background: var(--accent-soft); color: var(--text); }
 .historical-calendar-day.has-shifts { color: var(--text); font-weight: 800; }
-.historical-calendar-day.has-shifts::after {
-  position: absolute;
-  bottom: 4px;
+.historical-calendar-day-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  height: 4px;
+}
+.historical-calendar-day-dots i {
   width: 4px;
   height: 4px;
+  border: 1px solid var(--muted);
   border-radius: 50%;
-  background: var(--green);
-  content: '';
+}
+.historical-calendar-dot-positive {
+  border-color: var(--green) !important;
+  background: var(--green) !important;
+}
+.historical-calendar-dot-negative {
+  border-color: var(--red) !important;
+  background: var(--red) !important;
+}
+.historical-calendar-dot-zero {
+  border-color: var(--muted-2) !important;
+  background: var(--muted-2) !important;
+}
+.historical-calendar-dot-unavailable {
+  border-color: var(--muted) !important;
+  background: transparent !important;
 }
 .historical-calendar-day.today { border-color: var(--line-strong); }
 .historical-calendar-day.selected {
@@ -4117,22 +4140,21 @@ input[type="time"] { color-scheme: dark; }
   background: var(--accent-soft);
   color: var(--accent);
 }
-.historical-calendar-day.selected::after { background: currentColor; }
 .historical-calendar-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 14px;
+  gap: 10px 14px;
   color: var(--muted);
   font-size: 9px;
 }
 .historical-calendar-legend > span { display: inline-flex; align-items: center; gap: 6px; }
 .historical-calendar-legend i {
-  width: 6px;
-  height: 6px;
+  width: 4px;
+  height: 4px;
   border: 1px solid var(--muted);
   border-radius: 50%;
 }
-.historical-calendar-legend i.has-shifts { border-color: var(--green); background: var(--green); }
+.historical-calendar-period-order { gap: 4px !important; white-space: nowrap; }
 .historical-shift-fields { display: grid; gap: 12px; }
 .historical-shift-fields label { display: grid; gap: 5px; }
 .historical-shift-fields label > span {

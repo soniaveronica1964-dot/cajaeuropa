@@ -23,7 +23,7 @@ const groupBy = (rows, selector) => rows.reduce((groups, row) => {
   return groups
 }, {})
 
-function makeStatisticsRows(data, boxes) {
+export function makeStatisticsRows(data, boxes) {
   const boxesById = new Map(boxes.map(box => [String(box.id), box.nombre]))
   const byShift = (items, idOf) => groupBy(items || [], item => String(idOf(item)))
   const tips = byShift(data.tips, item => item.turno_id)
