@@ -4706,23 +4706,36 @@ html:has(.app-shell[data-theme='light']) {
   width: 30px;
   height: 30px;
   padding: 0;
+  box-sizing: border-box;
   border: 1px solid color-mix(in srgb, var(--bonus-type-color) 62%, var(--line));
   border-radius: 5px;
-  background: var(--panel-2);
+  background: rgba(18, 25, 27, 0.85);
   color: var(--bonus-type-color);
   cursor: pointer;
   transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
 }
-.bonus-mode-button:hover { background: var(--field-bg); }
+.bonus-mode-button:hover { border-color: color-mix(in srgb, var(--bonus-type-color) 82%, var(--line)); background: rgba(18, 25, 27, 0.95); }
 .bonus-mode-button:disabled { opacity: .55; cursor: wait; }
-.bonus-quick-controls > .icon-button { width: 30px; height: 30px; }
-.bonus-placeholder-button { opacity: .75; }
+.bonus-quick-controls > .icon-button {
+  width: 30px;
+  height: 30px;
+  box-sizing: border-box;
+  border-radius: 5px;
+  background: rgba(18, 25, 27, 0.85);
+}
+.bonus-quick-controls > .icon-button:hover {
+  border-color: var(--line-strong);
+  background: rgba(18, 25, 27, 0.95);
+  color: var(--lavender);
+}
+.bonus-placeholder-button { opacity: 1; }
 .bonus-origin-button {
   display: grid;
   place-items: center;
   width: 30px;
   height: 30px;
   padding: 0;
+  box-sizing: border-box;
   border: 1px solid color-mix(in srgb, var(--bonus-origin-color) 65%, var(--line));
   border-radius: 5px;
   background: color-mix(in srgb, var(--bonus-origin-color) 16%, var(--panel-2));
