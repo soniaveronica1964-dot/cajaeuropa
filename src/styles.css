@@ -3347,6 +3347,124 @@ input[type="time"] { color-scheme: dark; }
     min-width: 0;
     grid-column: 1 / -1;
   }
+
+  .account-panel {
+    padding: 10px;
+  }
+
+  .matrix-scroll {
+    overflow-x: hidden;
+  }
+
+  .matrix-content {
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .matrix-head {
+    display: none;
+  }
+
+  .account-type-section {
+    display: block;
+    grid-column: auto;
+  }
+
+  .account-type-section-toggle {
+    margin: 10px 0 8px;
+    border: 1px solid rgba(121, 146, 146, 0.22);
+    border-radius: 8px;
+  }
+
+  .matrix-row {
+    display: grid;
+    grid-column: auto;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid rgba(121, 146, 146, 0.24);
+    border-radius: 10px;
+    background: rgba(18, 27, 30, 0.72);
+  }
+
+  .matrix-row + .matrix-row,
+  .account-type-section + .matrix-row {
+    margin-top: 10px;
+  }
+
+  .matrix-row > :not(:last-child),
+  .matrix-total > :not(:last-child) {
+    padding-inline: 0;
+    border-right: 0;
+  }
+
+  .matrix-row > strong {
+    min-width: 0;
+    padding-bottom: 9px;
+    border-bottom: 1px solid rgba(121, 146, 146, 0.18);
+    font-size: 12px;
+  }
+
+  .matrix-row > .matrix-account-cell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 6px;
+    width: 100%;
+    padding: 0;
+  }
+
+  .matrix-row > .matrix-account-cell::before {
+    grid-column: 1 / -1;
+    content: attr(data-wallet);
+    color: var(--muted);
+    font: 9px 'DM Mono', monospace;
+    text-transform: uppercase;
+  }
+
+  .matrix-row > .matrix-account-empty {
+    display: none;
+  }
+
+  .matrix-row .matrix-value {
+    width: 100%;
+    min-height: 38px;
+  }
+
+  .matrix-row .matrix-value input {
+    font-size: 12px;
+  }
+
+  .matrix-row > b {
+    justify-content: flex-end;
+    padding-top: 9px;
+    border-top: 1px solid rgba(121, 146, 146, 0.18);
+  }
+
+  .matrix-total {
+    display: grid;
+    grid-column: auto;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px 12px;
+    margin-top: 10px;
+    padding: 12px;
+    border: 1px solid rgba(121, 146, 146, 0.24);
+    border-radius: 10px;
+  }
+
+  .matrix-total > span,
+  .matrix-total > strong,
+  .matrix-total > b {
+    min-width: 0;
+    grid-column: 1;
+  }
+
+  .matrix-total > span {
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(121, 146, 146, 0.18);
+  }
 }
 
 @media (max-width: 520px) {

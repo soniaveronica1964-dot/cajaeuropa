@@ -3975,6 +3975,7 @@ function AccountMatrix({ accounts, holders, wallets, logisticsRows, boxes, activ
           return <div
             className="matrix-account-cell"
             key={`${keyPrefix}-${holder}-${wallet}`}
+            data-wallet={wallet}
           >
             <label
               className={`matrix-value ${valueTone} ${isCrossBoxAccount ? 'shared-owner-value' : ''} ${showWhiteValueBorder ? 'white-value-border' : ''}`}
