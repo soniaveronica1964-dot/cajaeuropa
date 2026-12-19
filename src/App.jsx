@@ -533,13 +533,20 @@ function App({ authUser, onSignOut, onUpdateProfile }) {
       if (requestedShiftId && (!requestedBox || String(requestedBox.id) !== String(initialBoxId))) {
         throw new Error('No se pudo identificar la caja del turno solicitado.')
       }
-      let freshData = initialBoxId == null
-        ? initialData
-        : await loadCurrentShiftData(initialBoxId, requestedShiftId)
+      const canReuseInitialData = requestedShiftId == null
+        && initialData.shift
+        && String(initialData.shift.caja_id) === String(initialBoxId)
+      let [freshData, history] = canReuseInitialData
+        ? await Promise.all([Promise.resolve(initialData), loadShiftHistory(initialBoxId)])
+        : await Promise.all([
+          initialBoxId == null
+            ? Promise.resolve(initialData)
+            : loadCurrentShiftData(initialBoxId, requestedShiftId),
+          loadShiftHistory(initialBoxId),
+        ])
       if (requestedShiftId && String(freshData.shift?.id) !== String(requestedShiftId)) {
         throw new Error('No se encontró el turno solicitado para esa caja.')
       }
-      const history = await loadShiftHistory(initialBoxId)
       if (!freshData.shift && history[0]) {
         freshData = await loadCurrentShiftData(initialBoxId, history[0].id)
       }
