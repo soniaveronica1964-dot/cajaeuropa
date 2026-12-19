@@ -448,6 +448,10 @@ function getAuthDisplayName(user) {
   return user?.email?.split('@')[0] || 'Usuario'
 }
 
+function hasInvertedDashboardLayout(user) {
+  return user?.user_metadata?.invert_publicity_expenses === true
+}
+
 function normalizeProfileColor(color) {
   if (typeof color !== 'string') return null
   const value = color.trim()
@@ -1217,7 +1221,7 @@ function App({ authUser, onSignOut, onUpdateProfile }) {
           {!loadError && !appData && <div className="empty-state"><strong>Cargando datos</strong><p>Consultando el turno y la información operativa.</p></div>}
           {!loadError && appData && view === 'dashboard' && !appData.shift && !appData.boxes?.length && <SetupWizard onCreated={reloadData} setToast={setToast} />}
           {!loadError && appData && view === 'dashboard' && !appData.shift && appData.boxes?.length > 0 && <div className="empty-state"><strong>No hay un turno abierto</strong><p>Configurá o abrí un turno desde Supabase para comenzar a operar.</p></div>}
-          {!loadError && appData && view === 'dashboard' && appData.shift && <Dashboard data={appData} accentColor={accentColor} snapshotAccentColor={boxAccentColor} isLightTheme={isLightTheme} openGoal={openGoal} setOpenGoal={setOpenGoal} setToast={setToast} onSaved={reloadData} onBonusCreated={updateBonusData} onCreateUser={() => setUserCreateOpen(true)} onEditUser={setUserEditing} onChipFinalSaved={updateChipFinalData} onRoundingChange={updateRoundingData} onDiscrepancyChange={setCashDiscrepancyPreview} snapshotRef={snapshotRef} />}
+          {!loadError && appData && view === 'dashboard' && appData.shift && <Dashboard data={appData} accentColor={accentColor} snapshotAccentColor={boxAccentColor} isLightTheme={isLightTheme} invertPublicityExpenses={hasInvertedDashboardLayout(authUser)} openGoal={openGoal} setOpenGoal={setOpenGoal} setToast={setToast} onSaved={reloadData} onBonusCreated={updateBonusData} onCreateUser={() => setUserCreateOpen(true)} onEditUser={setUserEditing} onChipFinalSaved={updateChipFinalData} onRoundingChange={updateRoundingData} onDiscrepancyChange={setCashDiscrepancyPreview} snapshotRef={snapshotRef} />}
           {!loadError && appData && view === 'stats' && <Statistics data={appData} />}
           {!loadError && appData && view === 'logistics' && <LiveLogistics data={appData} setToast={setToast} onSaved={reloadData} />}
           {!loadError && appData && view === 'users' && <LiveUsersView users={appData.users} boxes={appData.boxes || []} selectedBoxId={selectedBoxId} onCreate={() => setUserCreateOpen(true)} onEdit={setUserEditing} onSaved={reloadData} setToast={setToast} />}
@@ -1281,6 +1285,7 @@ function App({ authUser, onSignOut, onUpdateProfile }) {
 function AccountModal({ user, colors = [], defaultAccentColor, defaultBoxName, defaultAccentLabel, onClose, onSignOut, onUpdateProfile, onSaved }) {
   const [displayName, setDisplayName] = useState(getAuthDisplayName(user))
   const [profileColor, setProfileColor] = useState(() => normalizeProfileColor(user?.user_metadata?.profile_color))
+  const [invertPublicityExpenses, setInvertPublicityExpenses] = useState(() => hasInvertedDashboardLayout(user))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const profileColorOptions = colors
@@ -1321,7 +1326,7 @@ function AccountModal({ user, colors = [], defaultAccentColor, defaultBoxName, d
     setBusy(true)
     setError('')
     try {
-      await onUpdateProfile({ displayName: name, profileColor })
+      await onUpdateProfile({ displayName: name, profileColor, invertPublicityExpenses })
       onSaved()
     } catch (reason) {
       setError(reason.message || 'No se pudo actualizar el perfil.')
@@ -1375,6 +1380,19 @@ function AccountModal({ user, colors = [], defaultAccentColor, defaultBoxName, d
             }}
           />
         </label>
+        <div className="account-modal-field account-modal-toggle">
+          <span>Invertir Publicidad y Gastos/Propinas</span>
+          <label className="toggle-cell">
+            <input
+              type="checkbox"
+              checked={invertPublicityExpenses}
+              onChange={event => setInvertPublicityExpenses(event.target.checked)}
+              disabled={busy}
+              aria-label="Invertir Publicidad y Gastos/Propinas"
+            />
+            <span aria-hidden="true" />
+          </label>
+        </div>
         <p className="account-modal-hint">
           {hasUnavailableProfileColor
             ? 'El color guardado anteriormente no está en la lista. Elegí un color disponible o Predeterminado para cambiarlo.'
@@ -1723,7 +1741,7 @@ function readDashboardPanelPreference() {
   }
 }
 
-function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, openGoal, setOpenGoal, setToast, onSaved, onBonusCreated, onCreateUser, onEditUser, onChipFinalSaved, onRoundingChange, onDiscrepancyChange, snapshotRef }) {
+function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, invertPublicityExpenses, openGoal, setOpenGoal, setToast, onSaved, onBonusCreated, onCreateUser, onEditUser, onChipFinalSaved, onRoundingChange, onDiscrepancyChange, snapshotRef }) {
   const [rounding, setRounding] = useState(null)
   const [accountValueDrafts, setAccountValueDrafts] = useState({})
   const [chipFinalDrafts, setChipFinalDrafts] = useState({})
@@ -1893,6 +1911,9 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, openG
   useLayoutEffect(() => {
     onDiscrepancyChange(cashDiscrepancy)
   }, [cashDiscrepancy, onDiscrepancyChange])
+  const publicityPanel = <Publicity rows={data.advertising} boxes={data.boxes} setToast={setToast} />
+  const expensesCard = <MovementCard title="Gastos" kind="expenses" shiftId={data.shift.id} options={data.expenseTypes} icon={FileText} amount={expensesTotal} rows={standardExpenses} onSaved={onSaved} setToast={setToast} />
+  const tipsCard = <MovementCard title="Propinas" kind="tips" shiftId={data.shift.id} icon={CircleDollarSign} amount={tipsTotal} rows={data.tips} onSaved={onSaved} setToast={setToast} />
   return <>
     <GoalStrip open={openGoal} onToggle={() => setOpenGoal(value => !value)} goals={goals} />
     <section className="summary-bar">
@@ -1909,12 +1930,11 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, openG
     </section>
     <div className={`dashboard-grid ${sidePanel ? 'side-panel-open' : ''} ${sidePanel === 'tasks' ? 'tasks-panel-open' : ''}`}>
       <div className="dashboard-main">
-        <div className="top-panels"><Publicity rows={data.advertising} boxes={data.boxes} setToast={setToast} /><BonusList key={data.shift.id} shiftId={data.shift.id} shift={data.shift} rows={data.bonuses} platforms={data.platforms || []} colors={data.colors || []} onSaved={onSaved} onCreated={onBonusCreated} setToast={setToast} /><ChipSummary chips={data.chips} setToast={setToast} onChipFinalSaved={onChipFinalSaved} onChipFinalPreview={updateChipFinalDraft} /></div>
+        <div className={`top-panels${invertPublicityExpenses ? ' top-panels-inverted' : ''}`}>{invertPublicityExpenses ? <>{expensesCard}{tipsCard}</> : publicityPanel}<BonusList key={data.shift.id} shiftId={data.shift.id} shift={data.shift} rows={data.bonuses} platforms={data.platforms || []} colors={data.colors || []} onSaved={onSaved} onCreated={onBonusCreated} setToast={setToast} /><ChipSummary chips={data.chips} setToast={setToast} onChipFinalSaved={onChipFinalSaved} onChipFinalPreview={updateChipFinalDraft} /></div>
         <AccountMatrix accounts={accounts} holders={accountHolders} wallets={accountWallets} logisticsRows={data.logistics || []} boxes={data.boxes || []} activeTurns={data.activeTurns || []} currentBoxId={data.shift.caja_id} accentColor={accentColor} isLightTheme={isLightTheme} setToast={setToast} onSaved={onSaved} onAccountValueDraft={updateAccountValueDraft} />
         <div className="three-panels"><LogisticsCard rows={data.logistics} accountTypes={data.accountTypes} setToast={setToast} onSaved={onSaved} /><StatusCard boxId={data.shift.caja_id} setToast={setToast} /><UsersCard users={data.users} onCreate={onCreateUser} onEdit={onEditUser} /></div>
-        <div className="operations-grid">
-          <MovementCard title="Gastos" kind="expenses" shiftId={data.shift.id} options={data.expenseTypes} icon={FileText} amount={expensesTotal} rows={standardExpenses} onSaved={onSaved} setToast={setToast} />
-          <MovementCard title="Propinas" kind="tips" shiftId={data.shift.id} icon={CircleDollarSign} amount={tipsTotal} rows={data.tips} onSaved={onSaved} setToast={setToast} />
+        <div className={`operations-grid${invertPublicityExpenses ? ' operations-grid-inverted' : ''}`}>
+          {invertPublicityExpenses ? publicityPanel : <>{expensesCard}{tipsCard}</>}
           <BonusOperationCard key={data.shift.id} shiftId={data.shift.id} shift={data.shift} rows={data.bonuses} platforms={data.platforms || []} colors={data.colors || []} onSaved={onSaved} onCreated={onBonusCreated} setToast={setToast} />
           <TaChargesCard shiftId={data.shift.id} rows={data.taCharges || []} onSaved={onSaved} setToast={setToast} />
           <FoundMoneyCard accounts={accounts} rows={data.foundMoney || []} onSaved={onSaved} setToast={setToast} />
