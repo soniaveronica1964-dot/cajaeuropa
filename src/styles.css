@@ -3297,6 +3297,16 @@ input[type="time"] { color-scheme: dark; }
 }
 
 @media (max-width: 700px) {
+  .top-panels {
+    grid-auto-rows: auto;
+  }
+
+  .top-panels > .bonus-quick-panel,
+  .top-panels > .chip-summary {
+    height: auto;
+    min-height: 0;
+  }
+
   .dashboard-grid,
   .dashboard-grid.side-panel-open { grid-template-columns: minmax(0, 1fr); }
   .dashboard-grid.side-panel-open.tasks-panel-open { grid-template-columns: minmax(0, 1fr); }
@@ -3363,7 +3373,7 @@ input[type="time"] { color-scheme: dark; }
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .matrix-head {
+  .matrix-content > .matrix-row.matrix-head {
     display: none;
   }
 
@@ -3461,9 +3471,15 @@ input[type="time"] { color-scheme: dark; }
     grid-column: 1;
   }
 
-  .matrix-total > span {
-    padding-bottom: 8px;
-    border-bottom: 1px solid rgba(121, 146, 146, 0.18);
+  .matrix-total > span,
+  .matrix-total > b {
+    display: none;
+  }
+
+  .matrix-total > strong {
+    width: 100%;
+    padding: 0;
+    text-align: right;
   }
 }
 
