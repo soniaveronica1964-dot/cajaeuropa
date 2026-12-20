@@ -3084,6 +3084,7 @@ function BonusList({ shiftId, shift, rows, platforms, colors, onSaved, onCreated
   const [mode, setMode] = useState('granted')
   const [value, setValue] = useState('')
   const [platformOrigin, setPlatformOrigin] = useState('')
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 700px)').matches)
   const [optimisticRows, setOptimisticRows] = useState([])
   const pendingIdCounter = useRef(0)
   const [savingRecentId, setSavingRecentId] = useState(null)
@@ -3092,9 +3093,17 @@ function BonusList({ shiftId, shift, rows, platforms, colors, onSaved, onCreated
   const displayRows = [...rows, ...optimisticRows.filter(optimistic => !rows.some(row => String(row.id) === String(optimistic.id)))]
     .sort((left, right) => new Date(right.fecha_hora_creacion) - new Date(left.fecha_hora_creacion))
   const activeRows = displayRows.filter(bonus => !hiddenRecentIds.has(bonus.id))
-  const recentRows = activeRows
+  const recentRows = isMobile ? activeRows.slice(0, 5) : activeRows
   const modeOrder = ['granted', 'recovered', 'publicity']
   const net = bonusNetTotal(activeRows)
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(max-width: 700px)')
+    const update = () => setIsMobile(mediaQuery.matches)
+    update()
+    mediaQuery.addEventListener('change', update)
+    return () => mediaQuery.removeEventListener('change', update)
+  }, [])
 
   const cycleMode = () => setMode(current => modeOrder[(modeOrder.indexOf(current) + 1) % modeOrder.length])
   const cyclePlatformOrigin = () => setPlatformOrigin(current => {
