@@ -3438,7 +3438,7 @@ input[type="time"] { color-scheme: dark; }
   .matrix-row {
     display: grid;
     grid-column: auto;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
     min-width: 0;
     padding: 12px;
@@ -3459,6 +3459,7 @@ input[type="time"] { color-scheme: dark; }
   }
 
   .matrix-row > strong {
+    grid-column: 1 / -1;
     min-width: 0;
     padding-bottom: 9px;
     border-bottom: 1px solid rgba(121, 146, 146, 0.18);
@@ -3495,6 +3496,7 @@ input[type="time"] { color-scheme: dark; }
   }
 
   .matrix-row > b {
+    grid-column: 1 / -1;
     justify-content: flex-end;
     padding-top: 9px;
     border-top: 1px solid rgba(121, 146, 146, 0.18);
