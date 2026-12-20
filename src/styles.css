@@ -3345,6 +3345,7 @@ input[type="time"] { color-scheme: dark; }
     max-width: none;
     justify-self: stretch;
   }
+  .dashboard-side-panel.task-panel { max-width: none; }
   .salary-account-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .salary-holder-add { flex-wrap: wrap; }
   .salary-holder-add > input { flex-basis: 100%; }
@@ -3353,11 +3354,13 @@ input[type="time"] { color-scheme: dark; }
   .operation-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .operation-form .operation-submit { width: 100%; grid-column: 1 / -1; }
 
-  .movement-card .operation-form {
+  .movement-card .operation-form,
+  .operation-ta-charges .operation-form {
     grid-template-columns: minmax(0, 1.15fr) minmax(64px, .75fr) minmax(0, 1fr) 30px;
   }
 
-  .movement-card .operation-form .operation-submit {
+  .movement-card .operation-form .operation-submit,
+  .operation-ta-charges .operation-form .operation-submit {
     width: 30px;
     grid-column: auto;
   }
