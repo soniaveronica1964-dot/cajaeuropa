@@ -3340,6 +3340,7 @@ input[type="time"] { color-scheme: dark; }
   .top-panels > .chip-summary {
     height: auto;
     min-height: 0;
+    contain: none;
   }
 
   .dashboard-grid,
