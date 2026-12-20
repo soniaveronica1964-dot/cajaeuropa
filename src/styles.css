@@ -3348,6 +3348,15 @@ input[type="time"] { color-scheme: dark; }
   .operation-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .operation-form .operation-submit { width: 100%; grid-column: 1 / -1; }
 
+  .movement-card .operation-form {
+    grid-template-columns: minmax(0, 1.15fr) minmax(64px, .75fr) minmax(0, 1fr) 30px;
+  }
+
+  .movement-card .operation-form .operation-submit {
+    width: 30px;
+    grid-column: auto;
+  }
+
   .publicity-row {
     grid-template-columns: 1fr;
     gap: 8px;
