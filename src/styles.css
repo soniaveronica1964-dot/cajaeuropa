@@ -3340,7 +3340,10 @@ input[type="time"] { color-scheme: dark; }
   .dashboard-grid,
   .dashboard-grid.side-panel-open { grid-template-columns: minmax(0, 1fr); }
   .dashboard-grid.side-panel-open.tasks-panel-open { grid-template-columns: minmax(0, 1fr); }
-  .dashboard-side-panel { justify-self: end; }
+  .dashboard-side-panel {
+    order: -1;
+    justify-self: end;
+  }
   .salary-holder-add { flex-wrap: wrap; }
   .salary-holder-add > input { flex-basis: 100%; }
   .salary-holder-add .config-add { width: 100%; }
