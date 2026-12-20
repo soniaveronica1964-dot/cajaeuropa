@@ -3092,7 +3092,7 @@ function BonusList({ shiftId, shift, rows, platforms, colors, onSaved, onCreated
   const displayRows = [...rows, ...optimisticRows.filter(optimistic => !rows.some(row => String(row.id) === String(optimistic.id)))]
     .sort((left, right) => new Date(right.fecha_hora_creacion) - new Date(left.fecha_hora_creacion))
   const activeRows = displayRows.filter(bonus => !hiddenRecentIds.has(bonus.id))
-  const recentRows = activeRows.slice(0, 5)
+  const recentRows = activeRows
   const modeOrder = ['granted', 'recovered', 'publicity']
   const net = bonusNetTotal(activeRows)
 
@@ -3188,7 +3188,7 @@ function BonusList({ shiftId, shift, rows, platforms, colors, onSaved, onCreated
       <button type="button" className="icon-button history-view-trigger" title="Ver bonos del turno" aria-label="Ver bonos del turno" onClick={() => setHistoryOpen(true)}><Eye size={14} /></button>
     </div>
     <div className="bonus-recent-list">
-      <small className="bonus-recent-heading">Últimos 5 bonos</small>
+      <small className="bonus-recent-heading">Últimos bonos</small>
       {recentRows.map(bonus => <div className={`bonus-recent-row bonus-type-${bonusTypeOf(bonus)}`} key={bonus.id}>
         <span>{bonusTypeLabels[bonusTypeOf(bonus)]}{bonus.pending && <small className="bonus-pending-status"> · Guardando…</small>}</span>
         <div className="bonus-recent-value">
