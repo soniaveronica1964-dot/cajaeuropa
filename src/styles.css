@@ -5176,6 +5176,9 @@ html:has(.app-shell[data-theme='light']) {
 }
 .salary-assignment-save { grid-column: 3; justify-self: end; min-height: 29px; padding: 5px 9px; font-size: 9px; }
 @media (max-width: 560px) {
+  .salary-settings-group-rows {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .salary-settings-row-heading {
     grid-template-columns: 25px minmax(0, 1fr) auto;
     grid-template-areas:
