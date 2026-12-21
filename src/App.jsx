@@ -1760,6 +1760,7 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
     let unlockAt = 0
     let activeDirection = 0
     let animationFrame = 0
+    let restoreSnapTimer = 0
     let snapStyle = ''
     const scrollOffset = () => {
       const topbarHeight = Number.parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--topbar-height')) || 74
@@ -1840,8 +1841,17 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
         if (progress < 1) {
           animationFrame = window.requestAnimationFrame(animate)
         } else {
-          document.documentElement.style.scrollSnapType = snapStyle
           animationFrame = 0
+          window.scrollTo(0, targetTop)
+          if (targetTop === 0) {
+            window.clearTimeout(restoreSnapTimer)
+            restoreSnapTimer = window.setTimeout(() => {
+              document.documentElement.style.scrollSnapType = snapStyle
+              restoreSnapTimer = 0
+            }, 140)
+          } else {
+            document.documentElement.style.scrollSnapType = snapStyle
+          }
         }
       }
       animationFrame = window.requestAnimationFrame(animate)
@@ -1850,6 +1860,7 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
     return () => {
       window.removeEventListener('wheel', handleWheel)
       if (animationFrame) window.cancelAnimationFrame(animationFrame)
+      window.clearTimeout(restoreSnapTimer)
       document.documentElement.style.scrollSnapType = snapStyle
     }
   }, [])

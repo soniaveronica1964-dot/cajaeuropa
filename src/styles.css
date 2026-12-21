@@ -6080,6 +6080,10 @@ html:has(.dashboard-main) .operations-grid > * {
   scroll-snap-stop: normal;
 }
 
+html:has(.dashboard-main) [data-scroll-control='page-top'] {
+  scroll-snap-stop: always;
+}
+
 @media (max-width: 700px) {
   html:has(.dashboard-main) .account-panel[data-scroll-control='cash'] {
     scroll-snap-align: none;
