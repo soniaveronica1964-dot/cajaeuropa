@@ -1104,6 +1104,7 @@ function App({ authUser, onSignOut, onUpdateProfile }) {
   return (
     <div
       className="app-shell"
+      data-scroll-control="page-top"
       data-theme={isLightTheme ? 'light' : 'dark'}
       style={{ '--accent': accentColor }}
       onInputCapture={handleFieldModification}
