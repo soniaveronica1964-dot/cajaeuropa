@@ -1832,7 +1832,7 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
       const targetTop = Math.max(0, next.top)
       const startTop = window.scrollY
       const distance = targetTop - startTop
-      const duration = 760
+      const duration = 560
       const dashboard = document.querySelector('.dashboard-main')
       if (animationFrame) window.cancelAnimationFrame(animationFrame)
       dashboard?.classList.add('is-wheel-moving')
@@ -1842,8 +1842,8 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
         const elapsed = timestamp - firstFrameAt
         const progress = Math.min(1, elapsed / duration)
         const eased = progress < .5
-          ? 4 * progress * progress * progress
-          : 1 - Math.pow(-2 * progress + 2, 3) / 2
+          ? 16 * progress * progress * progress * progress * progress
+          : 1 - Math.pow(-2 * progress + 2, 5) / 2
         window.scrollTo(0, startTop + distance * eased)
         if (progress < 1) {
           animationFrame = window.requestAnimationFrame(animate)

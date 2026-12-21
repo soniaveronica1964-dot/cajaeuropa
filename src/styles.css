@@ -4741,7 +4741,7 @@ html:has(.app-shell[data-theme='light']) {
 }
 
 .dashboard-main.is-wheel-moving {
-  filter: blur(.32px);
+  filter: blur(1.1px);
 }
 .app-shell[data-theme='light'] .topbar {
   background: rgba(255, 255, 255, 0.96);
