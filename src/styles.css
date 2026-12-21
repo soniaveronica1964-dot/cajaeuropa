@@ -6068,9 +6068,31 @@ html:has(.app-shell[data-theme='light']) {
 }
 
 @keyframes dashboard-card-scroll-drift {
-  0% { translate: 0 2px; }
-  50% { translate: 0 0; }
-  100% { translate: 0 -2px; }
+  0% {
+    translate: -4px 3px;
+    rotate: -.35deg;
+    scale: .998;
+  }
+  25% {
+    translate: 3px -2px;
+    rotate: .28deg;
+    scale: 1;
+  }
+  50% {
+    translate: 0 0;
+    rotate: 0;
+    scale: 1.004;
+  }
+  75% {
+    translate: 4px 2px;
+    rotate: .32deg;
+    scale: 1;
+  }
+  100% {
+    translate: -3px -3px;
+    rotate: -.25deg;
+    scale: .998;
+  }
 }
 
 @supports (animation-timeline: view()) {
