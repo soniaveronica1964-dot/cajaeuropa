@@ -6068,12 +6068,10 @@ html:has(.app-shell[data-theme='light']) {
 }
 
 .scroll-shake-target {
-  translate: var(--scroll-shake-x, 0) var(--scroll-shake-y, 0);
-  rotate: var(--scroll-shake-rotate, 0);
   scale: var(--scroll-shake-scale, 1);
   transform-origin: center;
-  transition: translate 140ms ease-out, rotate 140ms ease-out, scale 140ms ease-out;
-  will-change: translate, rotate, scale;
+  transition: scale 140ms ease-out;
+  will-change: scale;
 }
 
 /* Magnification without affecting layout or neighboring controls. */

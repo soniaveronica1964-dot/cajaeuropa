@@ -699,25 +699,18 @@ function App({ authUser, onSignOut, onUpdateProfile }) {
     const resetCards = () => {
       getCards().forEach(card => {
         card.classList.add('scroll-shake-target')
-        card.style.setProperty('--scroll-shake-x', '0px')
-        card.style.setProperty('--scroll-shake-y', '0px')
-        card.style.setProperty('--scroll-shake-rotate', '0deg')
         card.style.setProperty('--scroll-shake-scale', '1')
       })
     }
     const updateCards = () => {
       frame = 0
-      getCards().forEach((card, index) => {
+      getCards().forEach(card => {
         card.classList.add('scroll-shake-target')
         const rect = card.getBoundingClientRect()
         const progress = Math.max(0, Math.min(1, (window.innerHeight - rect.top) / (window.innerHeight + rect.height)))
         const phase = progress * Math.PI * 2
-        const direction = index % 2 ? -1 : 1
         const wave = Math.sin(phase)
-        card.style.setProperty('--scroll-shake-x', `${(wave * 10 * direction).toFixed(2)}px`)
-        card.style.setProperty('--scroll-shake-y', `${(wave * 7 * direction).toFixed(2)}px`)
-        card.style.setProperty('--scroll-shake-rotate', `${(wave * 1.1 * direction).toFixed(2)}deg`)
-        card.style.setProperty('--scroll-shake-scale', (1 + wave * .018 * direction).toFixed(3))
+        card.style.setProperty('--scroll-shake-scale', (1 + wave * .018).toFixed(3))
       })
     }
     const requestUpdate = () => {
