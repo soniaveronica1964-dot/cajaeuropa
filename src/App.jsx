@@ -1807,7 +1807,7 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, secti
       return topbarHeight + 16
     }
     const isInteractiveTarget = target => target instanceof Element && Boolean(target.closest(
-      'textarea, select, [contenteditable="true"], [role="dialog"], .dashboard-side-panel, .account-credentials-tooltip, .matrix-shared-owner-menu',
+      'textarea, select, [contenteditable="true"], [role="dialog"], .account-credentials-tooltip, .matrix-shared-owner-menu',
     ))
     const visibleTargets = () => {
       const dashboard = document.querySelector('.dashboard-main')
@@ -1821,6 +1821,7 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, secti
         : []
       const secondaryPanels = [...dashboard.querySelectorAll('.three-panels > *')]
       const operationPanels = [...dashboard.querySelectorAll('.operations-grid > *')]
+      const sidePanel = mobile ? document.querySelector('.dashboard-side-panel') : null
       const topPanelCards = topPanels
         ? [...topPanels.children].filter(target => target.getClientRects().length > 0)
         : []
@@ -1835,6 +1836,7 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, secti
         ...(mobile ? holderRows : [accountPanel]),
         ...secondaryPanels,
         ...operationPanels,
+        ...(mobile && sidePanel ? [sidePanel] : []),
       ].filter(Boolean)
       const controlTargets = [...new Map(targets.map(target => [target, target])).values()]
         .filter(target => target.getClientRects().length > 0)
