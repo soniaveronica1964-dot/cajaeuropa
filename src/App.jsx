@@ -1809,6 +1809,7 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
       if (direction !== activeDirection && animationFrame) {
         window.cancelAnimationFrame(animationFrame)
         animationFrame = 0
+        document.querySelector('.dashboard-main')?.classList.remove('is-wheel-moving')
       }
 
       const targets = visibleTargets()
@@ -1831,20 +1832,25 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
       const targetTop = Math.max(0, next.top)
       const startTop = window.scrollY
       const distance = targetTop - startTop
-      const duration = 720
+      const duration = 760
+      const dashboard = document.querySelector('.dashboard-main')
       if (animationFrame) window.cancelAnimationFrame(animationFrame)
+      dashboard?.classList.add('is-wheel-moving')
       let firstFrameAt = 0
       const animate = timestamp => {
         if (!firstFrameAt) firstFrameAt = timestamp
         const elapsed = timestamp - firstFrameAt
         const progress = Math.min(1, elapsed / duration)
-        const eased = 1 - Math.pow(1 - progress, 3)
+        const eased = progress < .5
+          ? 4 * progress * progress * progress
+          : 1 - Math.pow(-2 * progress + 2, 3) / 2
         window.scrollTo(0, startTop + distance * eased)
         if (progress < 1) {
           animationFrame = window.requestAnimationFrame(animate)
         } else {
           animationFrame = 0
           window.scrollTo(0, targetTop)
+          dashboard?.classList.remove('is-wheel-moving')
         }
       }
       animationFrame = window.requestAnimationFrame(animate)
@@ -1853,6 +1859,7 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
     return () => {
       window.removeEventListener('wheel', handleWheel)
       if (animationFrame) window.cancelAnimationFrame(animationFrame)
+      document.querySelector('.dashboard-main')?.classList.remove('is-wheel-moving')
     }
   }, [])
   useEffect(() => {
