@@ -1761,7 +1761,9 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
     let controlIndex = -1
     let animationFrame = 0
     const scrollOffset = () => {
-      const topbarHeight = Number.parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--topbar-height')) || 74
+      const topbarHeight = document.querySelector('.topbar')?.getBoundingClientRect().height
+        || Number.parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--topbar-height'))
+        || 74
       return topbarHeight + 16
     }
     const isInteractiveTarget = target => target instanceof Element && Boolean(target.closest(
@@ -1779,8 +1781,17 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
         : []
       const secondaryPanels = [...dashboard.querySelectorAll('.three-panels > *')]
       const operationPanels = [...dashboard.querySelectorAll('.operations-grid > *')]
+      const topPanelCards = topPanels
+        ? [...topPanels.children].filter(target => target.getClientRects().length > 0)
+        : []
+      const topPanelRows = topPanelCards.length > 1
+        ? topPanelCards.map(target => target.getBoundingClientRect().top)
+        : []
+      const topPanelTargets = topPanelRows.some(top => top !== topPanelRows[0])
+        ? topPanelCards
+        : [topPanels]
       const targets = [
-        topPanels,
+        ...topPanelTargets,
         ...(mobile ? holderRows : [accountPanel]),
         ...secondaryPanels,
         ...operationPanels,
