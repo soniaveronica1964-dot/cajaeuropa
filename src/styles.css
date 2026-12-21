@@ -2733,9 +2733,6 @@ input[type="time"] { color-scheme: dark; }
   width: 15px;
   min-height: 15px;
   padding: 0;
-  border: 1px solid rgba(121, 146, 146, 0.2);
-  border-radius: 3px;
-  background: var(--field-bg);
   cursor: pointer;
 }
 
@@ -2743,18 +2740,20 @@ input[type="time"] { color-scheme: dark; }
   appearance: none;
   display: grid;
   place-content: center;
-  width: 11px;
-  height: 11px;
+  width: 13px;
+  height: 13px;
   margin: 0;
   border: 1px solid #536164;
-  border-radius: 2px;
+  border-radius: 3px;
   background: #273235;
   cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
 }
 
 .matrix-flag input:checked {
   border-color: #83d5a2;
   background: #83d5a2;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12);
 }
 
 .matrix-account-flags .matrix-flag-withdrawals input:checked {
@@ -2763,8 +2762,8 @@ input[type="time"] { color-scheme: dark; }
 }
 
 .matrix-flag input:checked::after {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   background: #183027;
   clip-path: polygon(14% 44%, 0 59%, 39% 97%, 100% 17%, 85% 4%, 38% 65%);
   content: '';
@@ -2772,6 +2771,11 @@ input[type="time"] { color-scheme: dark; }
 
 .matrix-account-flags .matrix-flag:last-child input:checked::after {
   background: #402713;
+}
+
+.matrix-flag input:hover:not(:checked) {
+  border-color: #829596;
+  background: #2d393b;
 }
 
 .matrix-account-empty {
