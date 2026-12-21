@@ -6062,3 +6062,42 @@ html:has(.app-shell[data-theme='light']) {
   .user-form-fields > * { grid-column: 1 !important; }
   .user-detail { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Magnification without affecting layout or neighboring controls. */
+button,
+[role='button'] {
+  --button-magnification: 1.045;
+  scale: 1;
+  transform-origin: center;
+  transition: scale 160ms ease, transform 160ms ease, box-shadow 160ms ease, filter 160ms ease;
+}
+
+button:not(:disabled):not([aria-disabled='true']):hover,
+button:not(:disabled):not([aria-disabled='true']):focus-visible,
+[role='button']:not([aria-disabled='true']):hover,
+[role='button']:not([aria-disabled='true']):focus-visible {
+  scale: var(--button-magnification);
+}
+
+button:not(:disabled):not([aria-disabled='true']):active,
+[role='button']:not([aria-disabled='true']):active {
+  scale: 1.02;
+}
+
+.icon-button,
+.lock-button,
+.camera-button,
+.modal-close,
+.back-to-top-button,
+.back-to-bottom-button,
+.bonus-mode-button,
+.bonus-origin-button {
+  --button-magnification: 1.075;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button,
+  [role='button'] {
+    transition: none;
+  }
+}
