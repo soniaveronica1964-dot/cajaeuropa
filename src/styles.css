@@ -4734,16 +4734,6 @@ html:has(.app-shell[data-theme='light']) {
   --scrollbar-thumb: #b9c7c2;
   --scrollbar-thumb-hover: #91a49d;
 }
-
-.dashboard-main {
-  filter: none;
-  transition: filter 140ms ease-out;
-  will-change: filter;
-}
-
-.dashboard-main.is-wheel-moving {
-  filter: blur(1.1px);
-}
 .app-shell[data-theme='light'] .topbar {
   background: rgba(255, 255, 255, 0.96);
 }
