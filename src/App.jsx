@@ -1757,6 +1757,15 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
   useEffect(() => setRounding(null), [data.shift?.id])
   useEffect(() => {
     let frame = 0
+    let resetTimer = 0
+    const resetCards = () => {
+      document.querySelectorAll('.operations-grid > *').forEach(card => {
+        card.style.setProperty('--scroll-shake-x', '0px')
+        card.style.setProperty('--scroll-shake-y', '0px')
+        card.style.setProperty('--scroll-shake-rotate', '0deg')
+        card.style.setProperty('--scroll-shake-scale', '1')
+      })
+    }
     const updateCards = () => {
       frame = 0
       document.querySelectorAll('.operations-grid > *').forEach((card, index) => {
@@ -1774,16 +1783,18 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
       })
     }
     const requestUpdate = () => {
-      if (frame) return
-      frame = window.requestAnimationFrame(updateCards)
+      window.clearTimeout(resetTimer)
+      if (!frame) frame = window.requestAnimationFrame(updateCards)
+      resetTimer = window.setTimeout(resetCards, 140)
     }
-    updateCards()
+    resetCards()
     window.addEventListener('scroll', requestUpdate, { passive: true })
     window.addEventListener('resize', requestUpdate)
     return () => {
       window.removeEventListener('scroll', requestUpdate)
       window.removeEventListener('resize', requestUpdate)
       if (frame) window.cancelAnimationFrame(frame)
+      window.clearTimeout(resetTimer)
     }
   }, [data.shift?.id])
   useEffect(() => {
