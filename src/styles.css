@@ -6099,9 +6099,32 @@ button:not(:disabled):not([aria-disabled='true']):active,
   --button-magnification: 1.075;
 }
 
+@media (hover: hover) {
+  .dashboard-main .panel,
+  .summary-bar,
+  .goal-strip {
+    --container-magnification: 1.018;
+    position: relative;
+    z-index: 0;
+    scale: 1;
+    transform-origin: center;
+    transition: scale 180ms ease, box-shadow 180ms ease;
+  }
+
+  .dashboard-main .panel:hover,
+  .summary-bar:hover,
+  .goal-strip:hover {
+    z-index: 2;
+    scale: var(--container-magnification);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   button,
-  [role='button'] {
+  [role='button'],
+  .dashboard-main .panel,
+  .summary-bar,
+  .goal-strip {
     transition: none;
   }
 }
