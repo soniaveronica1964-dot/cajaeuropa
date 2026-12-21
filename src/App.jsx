@@ -1760,8 +1760,6 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
     let unlockAt = 0
     let activeDirection = 0
     let animationFrame = 0
-    let restoreSnapTimer = 0
-    let snapStyle = ''
     const scrollOffset = () => {
       const topbarHeight = Number.parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--topbar-height')) || 74
       return topbarHeight + 16
@@ -1772,6 +1770,7 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
     const visibleTargets = () => {
       const dashboard = document.querySelector('.dashboard-main')
       if (!dashboard) return []
+      const pageTop = document.querySelector('.app-shell')
       const mobile = window.matchMedia('(max-width: 700px)').matches
       const topPanels = dashboard.querySelector('.top-panels')
       const accountPanel = dashboard.querySelector('.account-panel')
@@ -1793,7 +1792,7 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
           top: target.getBoundingClientRect().top + window.scrollY - scrollOffset(),
         }))
         .sort((a, b) => a.top - b.top)
-      return [{ target: dashboard, top: 0 }, ...controlTargets]
+      return [{ target: pageTop || dashboard, top: 0 }, ...controlTargets]
     }
     const handleWheel = event => {
       if (
@@ -1811,7 +1810,6 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
       if (direction !== activeDirection && animationFrame) {
         window.cancelAnimationFrame(animationFrame)
         animationFrame = 0
-        document.documentElement.style.scrollSnapType = snapStyle
       }
 
       const targets = visibleTargets()
@@ -1828,8 +1826,6 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
       const startTop = window.scrollY
       const distance = targetTop - startTop
       const duration = 720
-      snapStyle = document.documentElement.style.scrollSnapType
-      document.documentElement.style.scrollSnapType = 'none'
       if (animationFrame) window.cancelAnimationFrame(animationFrame)
       let firstFrameAt = 0
       const animate = timestamp => {
@@ -1843,15 +1839,6 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
         } else {
           animationFrame = 0
           window.scrollTo(0, targetTop)
-          if (targetTop === 0) {
-            window.clearTimeout(restoreSnapTimer)
-            restoreSnapTimer = window.setTimeout(() => {
-              document.documentElement.style.scrollSnapType = snapStyle
-              restoreSnapTimer = 0
-            }, 140)
-          } else {
-            document.documentElement.style.scrollSnapType = snapStyle
-          }
         }
       }
       animationFrame = window.requestAnimationFrame(animate)
@@ -1860,8 +1847,6 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
     return () => {
       window.removeEventListener('wheel', handleWheel)
       if (animationFrame) window.cancelAnimationFrame(animationFrame)
-      window.clearTimeout(restoreSnapTimer)
-      document.documentElement.style.scrollSnapType = snapStyle
     }
   }, [])
   useEffect(() => {

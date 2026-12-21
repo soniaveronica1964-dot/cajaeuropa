@@ -6067,29 +6067,6 @@ html:has(.app-shell[data-theme='light']) {
   .user-detail { grid-template-columns: minmax(0, 1fr); }
 }
 
-html:has(.dashboard-main) {
-  scroll-padding-top: calc(var(--topbar-height) + 16px);
-  scroll-snap-type: y proximity;
-}
-
-html:has(.dashboard-main) [data-scroll-control],
-html:has(.dashboard-main) .account-panel .matrix-row:not(.matrix-head),
-html:has(.dashboard-main) .three-panels > *,
-html:has(.dashboard-main) .operations-grid > * {
-  scroll-snap-align: start;
-  scroll-snap-stop: normal;
-}
-
-html:has(.dashboard-main) [data-scroll-control='page-top'] {
-  scroll-snap-stop: always;
-}
-
-@media (max-width: 700px) {
-  html:has(.dashboard-main) .account-panel[data-scroll-control='cash'] {
-    scroll-snap-align: none;
-  }
-}
-
 /* Magnification without affecting layout or neighboring controls. */
 button,
 [role='button'] {
