@@ -1817,22 +1817,9 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
       if (!targets.length) return
       activeDirection = direction
       const currentTop = window.scrollY
-      const topPanels = targets.find(item => item.target.classList.contains('top-panels'))
-      const accountTarget = targets.find(item =>
-        item.target.classList.contains('account-panel')
-        || item.target.classList.contains('matrix-row'),
-      )
-      let next
-
-      if (direction > 0) {
-        if (topPanels && accountTarget && currentTop < topPanels.top - 40) {
-          next = accountTarget
-        } else {
-          next = targets.find(item => item.top > currentTop + 8)
-        }
-      } else {
-        next = [...targets].reverse().find(item => item.top < currentTop - 8)
-      }
+      const next = direction > 0
+        ? targets.find(item => item.top > currentTop + 8)
+        : [...targets].reverse().find(item => item.top < currentTop - 8)
 
       if (!next) return
       unlockAt = performance.now() + 820
