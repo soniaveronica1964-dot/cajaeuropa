@@ -6118,6 +6118,13 @@ button:not(:disabled):not([aria-disabled='true']):active,
     scale: var(--container-magnification);
   }
 
+  @media (min-width: 701px) {
+    .dashboard-main .account-panel:hover {
+      z-index: 0;
+      scale: 1;
+    }
+  }
+
   @media (max-width: 700px) {
     .dashboard-main .account-panel:hover {
       z-index: 0;
