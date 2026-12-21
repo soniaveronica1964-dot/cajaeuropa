@@ -1757,6 +1757,8 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
   useEffect(() => setRounding(null), [data.shift?.id])
   useEffect(() => {
     let unlockAt = 0
+    let animationFrame = 0
+    let snapStyle = ''
     const scrollOffset = () => {
       const topbarHeight = Number.parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--topbar-height')) || 74
       return topbarHeight + 16
@@ -1781,13 +1783,14 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
         ...secondaryPanels,
         ...operationPanels,
       ].filter(Boolean)
-      return [...new Map(targets.map(target => [target, target])).values()]
+      const controlTargets = [...new Map(targets.map(target => [target, target])).values()]
         .filter(target => target.getClientRects().length > 0)
         .map(target => ({
           target,
           top: target.getBoundingClientRect().top + window.scrollY - scrollOffset(),
         }))
         .sort((a, b) => a.top - b.top)
+      return [{ target: dashboard, top: 0 }, ...controlTargets]
     }
     const handleWheel = event => {
       if (
@@ -1825,13 +1828,35 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
 
       if (!next) return
       unlockAt = performance.now() + 820
-      window.scrollTo({
-        top: Math.max(0, next.top),
-        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-      })
+      const targetTop = Math.max(0, next.top)
+      const startTop = window.scrollY
+      const distance = targetTop - startTop
+      const duration = 720
+      snapStyle = document.documentElement.style.scrollSnapType
+      document.documentElement.style.scrollSnapType = 'none'
+      if (animationFrame) window.cancelAnimationFrame(animationFrame)
+      let firstFrameAt = 0
+      const animate = timestamp => {
+        if (!firstFrameAt) firstFrameAt = timestamp
+        const elapsed = timestamp - firstFrameAt
+        const progress = Math.min(1, elapsed / duration)
+        const eased = 1 - Math.pow(1 - progress, 3)
+        window.scrollTo(0, startTop + distance * eased)
+        if (progress < 1) {
+          animationFrame = window.requestAnimationFrame(animate)
+        } else {
+          document.documentElement.style.scrollSnapType = snapStyle
+          animationFrame = 0
+        }
+      }
+      animationFrame = window.requestAnimationFrame(animate)
     }
     window.addEventListener('wheel', handleWheel, { passive: false })
-    return () => window.removeEventListener('wheel', handleWheel)
+    return () => {
+      window.removeEventListener('wheel', handleWheel)
+      if (animationFrame) window.cancelAnimationFrame(animationFrame)
+      document.documentElement.style.scrollSnapType = snapStyle
+    }
   }, [])
   useEffect(() => {
     setAccountValueDrafts(current => {
