@@ -6067,6 +6067,20 @@ html:has(.app-shell[data-theme='light']) {
   .user-detail { grid-template-columns: minmax(0, 1fr); }
 }
 
+@keyframes dashboard-card-scroll-drift {
+  0% { translate: 0 2px; }
+  50% { translate: 0 0; }
+  100% { translate: 0 -2px; }
+}
+
+@supports (animation-timeline: view()) {
+  .operations-grid > * {
+    animation: dashboard-card-scroll-drift linear both;
+    animation-timeline: view(block);
+    animation-range: entry 0% exit 100%;
+  }
+}
+
 /* Magnification without affecting layout or neighboring controls. */
 button,
 [role='button'] {
@@ -6100,6 +6114,10 @@ button:not(:disabled):not([aria-disabled='true']):active,
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .operations-grid > * {
+    animation: none;
+  }
+
   button,
   [role='button'] {
     transition: none;
