@@ -59,13 +59,15 @@ function AuthGate() {
     if (signOutError) throw signOutError
   }
 
-  const updateProfile = async ({ displayName, profileColor, invertPublicityExpenses }) => {
+  const updateProfile = async ({ displayName, profileColor, invertPublicityExpenses, sectionScroll, animations }) => {
     if (!supabase) throw new Error('Supabase no está configurado.')
     const { data, error: updateError } = await supabase.auth.updateUser({
       data: {
         display_name: displayName,
         profile_color: profileColor,
         invert_publicity_expenses: invertPublicityExpenses,
+        section_scroll: sectionScroll,
+        animations,
       },
     })
     if (updateError) throw updateError

@@ -123,7 +123,7 @@ export async function loadCurrentShiftData(boxId = null, shiftId = null) {
       query('tipos_turno', 'id, caja_id, nombre, color_id'),
       query('dias_turno', 'id, nombre, dia_semana, hora_inicio, hora_fin, cruza_medianoche, tipo_turno_id'),
       query('colores', 'id, nombre, hex'),
-      query('app_config', 'id, nombre, icono, imagen, imagen_mini, tema, ver_notas, scroll_secciones, animaciones, singleton'),
+      query('app_config', 'id, nombre, icono, imagen, imagen_mini, tema, ver_notas, singleton'),
       query('turnos', 'id, abierto, fecha_hora_inicio, fecha_hora_fin, caja_inicial, caja_final, redondeo, caja_id, dia_turno_id, dias_turno(id, nombre, dia_semana, hora_inicio, hora_fin, cruza_medianoche, tipo_turno_id, tipos_turno(id, nombre, caja_id, cajas(nombre)))', request => request.eq('abierto', true).order('fecha_hora_inicio', { ascending: false })),
       query('plataformas', 'id, nombre, caja_id, color_id', request => request.order('id', { ascending: true })),
       query('subplataformas', 'id, nombre, plataforma_id, color_id', request => request.order('id', { ascending: true })),
@@ -198,7 +198,7 @@ export async function loadCurrentShiftData(boxId = null, shiftId = null) {
     query('tipos_turno', 'id, caja_id, nombre, color_id'),
     query('dias_turno', 'id, nombre, dia_semana, hora_inicio, hora_fin, cruza_medianoche, tipo_turno_id'),
     query('colores', 'id, nombre, hex'),
-    query('app_config', 'id, nombre, icono, imagen, imagen_mini, tema, ver_notas, scroll_secciones, animaciones, singleton'),
+    query('app_config', 'id, nombre, icono, imagen, imagen_mini, tema, ver_notas, singleton'),
     query('turnos', 'id, abierto, fecha_hora_inicio, fecha_hora_fin, caja_inicial, caja_final, redondeo, caja_id, dia_turno_id, dias_turno(id, nombre, dia_semana, hora_inicio, hora_fin, cruza_medianoche, tipo_turno_id, tipos_turno(id, nombre, caja_id, cajas(nombre)))', request => request.eq('abierto', true).order('fecha_hora_inicio', { ascending: false })),
     query('cargas_ta', 'id, usuario_texto, monto, notas, fecha_hora_creacion', request => request.eq('turno_id', shift.id).order('fecha_hora_creacion', { ascending: false })),
     query('dinero_encontrado', 'id, cuenta_x_turno_id, monto, notas, fecha_hora_creacion, cuentas_x_turno!inner(turno_id)', request => request.eq('cuentas_x_turno.turno_id', shift.id).order('fecha_hora_creacion', { ascending: false })),
@@ -399,7 +399,7 @@ export async function loadConfigurationData() {
     query('tipos_turno', 'id, caja_id, nombre, color_id'),
     query('dias_turno', 'id, nombre, dia_semana, hora_inicio, hora_fin, cruza_medianoche, tipo_turno_id'),
     query('colores', 'id, nombre, hex'),
-    query('app_config', 'id, nombre, icono, imagen, imagen_mini, tema, ver_notas, scroll_secciones, animaciones, singleton'),
+    query('app_config', 'id, nombre, icono, imagen, imagen_mini, tema, ver_notas, singleton'),
   ])
   return { boxes, holders, wallets, walletTypes, accountTypes, expenses, platforms, bonusConditions, bonusTypes, states, shiftTypes, shiftDays, colors, appConfig }
 }
@@ -3261,7 +3261,7 @@ export async function setAccountBoxAvailability({ shiftId = null, boxId, account
   return null
 }
 
-export async function saveAppConfig({ name, image, imageMini, theme, showNotes, sectionScroll, animations }) {
+export async function saveAppConfig({ name, image, imageMini, theme, showNotes }) {
   requireSupabase()
   const { data: existing, error: loadError } = await supabase.from('app_config').select('id').limit(1).maybeSingle()
   if (loadError) throw loadError
@@ -3272,8 +3272,6 @@ export async function saveAppConfig({ name, image, imageMini, theme, showNotes, 
   if (imageMini !== undefined) payload.imagen_mini = imageMini
   if (theme !== undefined) payload.tema = Boolean(theme)
   if (showNotes !== undefined) payload.ver_notas = Boolean(showNotes)
-  if (sectionScroll !== undefined) payload.scroll_secciones = Boolean(sectionScroll)
-  if (animations !== undefined) payload.animaciones = Boolean(animations)
 
   let promise
   if (existing) {
@@ -3546,7 +3544,7 @@ async function ensureLink(table, match, values = match) {
 export async function createInitialSetup({ boxName, shiftName = null, startTime = '00:00', endTime = '08:00', holderNames, walletNames, initialAmount = 0, createShift = true }) {
   requireSupabase()
   const color = await findOrCreate('colores', { nombre: 'Tema inicial' }, { nombre: 'Tema inicial', hex: '#C7A0FF' })
-  await findOrCreate('app_config', { singleton: true }, { nombre: 'Caja Europa', icono: 'banknote', tema: false, ver_notas: true, scroll_secciones: true, animaciones: true, singleton: true })
+  await findOrCreate('app_config', { singleton: true }, { nombre: 'Caja Europa', icono: 'banknote', tema: false, ver_notas: true, singleton: true })
   const walletType = await findOrCreate('tipos_billetera', { nombre: 'Cobros y retiros' }, { nombre: 'Cobros y retiros', cobros: true, retiros: true, is_off: false })
   const accountType = await findOrCreate('tipos_cuenta', { nombre: 'Cuenta operativa' }, { nombre: 'Cuenta operativa', cobros: true, retiros: true, ahorro: false, es_deposito: false, is_off: false })
   const box = await findOrCreate('cajas', { nombre: boxName }, { nombre: boxName, color_id: color.id, es_publicidad: false })

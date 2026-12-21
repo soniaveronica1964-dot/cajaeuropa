@@ -452,6 +452,14 @@ function hasInvertedDashboardLayout(user) {
   return user?.user_metadata?.invert_publicity_expenses === true
 }
 
+function hasSectionScrollEnabled(user) {
+  return user?.user_metadata?.section_scroll !== false
+}
+
+function hasAnimationsEnabled(user) {
+  return user?.user_metadata?.animations !== false
+}
+
 function normalizeProfileColor(color) {
   if (typeof color !== 'string') return null
   const value = color.trim()
@@ -950,8 +958,8 @@ function App({ authUser, onSignOut, onUpdateProfile }) {
   const appName = appConfig?.nombre || 'Caja Europa'
   const pageTitle = appData ? `Caja ${appName} | Control Operativo` : 'Caja | Control Operativo'
   const isLightTheme = Boolean(appConfig?.tema)
-  const sectionScrollEnabled = appConfig?.scroll_secciones !== false
-  const animationsEnabled = appConfig?.animaciones !== false
+  const sectionScrollEnabled = hasSectionScrollEnabled(authUser)
+  const animationsEnabled = hasAnimationsEnabled(authUser)
   const appImageReference = appConfig?.imagen_mini || appConfig?.imagen
   const appImagePreview = getStoragePublicUrl(appImageReference)
   const hasPendingNotes = Boolean(
@@ -1290,6 +1298,8 @@ function AccountModal({ user, colors = [], defaultAccentColor, defaultBoxName, d
   const [displayName, setDisplayName] = useState(getAuthDisplayName(user))
   const [profileColor, setProfileColor] = useState(() => normalizeProfileColor(user?.user_metadata?.profile_color))
   const [invertPublicityExpenses, setInvertPublicityExpenses] = useState(() => hasInvertedDashboardLayout(user))
+  const [sectionScroll, setSectionScroll] = useState(() => hasSectionScrollEnabled(user))
+  const [animations, setAnimations] = useState(() => hasAnimationsEnabled(user))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const profileColorOptions = colors
@@ -1330,7 +1340,7 @@ function AccountModal({ user, colors = [], defaultAccentColor, defaultBoxName, d
     setBusy(true)
     setError('')
     try {
-      await onUpdateProfile({ displayName: name, profileColor, invertPublicityExpenses })
+      await onUpdateProfile({ displayName: name, profileColor, invertPublicityExpenses, sectionScroll, animations })
       onSaved()
     } catch (reason) {
       setError(reason.message || 'No se pudo actualizar el perfil.')
@@ -1393,6 +1403,32 @@ function AccountModal({ user, colors = [], defaultAccentColor, defaultBoxName, d
               onChange={event => setInvertPublicityExpenses(event.target.checked)}
               disabled={busy}
               aria-label="Invertir Publicidad y Gastos/Propinas"
+            />
+            <span aria-hidden="true" />
+          </label>
+        </div>
+        <div className="account-modal-field account-modal-toggle">
+          <span>Scroll por secciones</span>
+          <label className="toggle-cell">
+            <input
+              type="checkbox"
+              checked={sectionScroll}
+              onChange={event => setSectionScroll(event.target.checked)}
+              disabled={busy}
+              aria-label="Scroll por secciones"
+            />
+            <span aria-hidden="true" />
+          </label>
+        </div>
+        <div className="account-modal-field account-modal-toggle">
+          <span>Animaciones</span>
+          <label className="toggle-cell">
+            <input
+              type="checkbox"
+              checked={animations}
+              onChange={event => setAnimations(event.target.checked)}
+              disabled={busy}
+              aria-label="Animaciones"
             />
             <span aria-hidden="true" />
           </label>
@@ -7855,8 +7891,6 @@ function LiveSettings({ data, selectedBoxId, setToast, onSaved, onCloseBox }) {
               <div className="app-config-toggles">
                 <label className="toggle-cell" aria-label={data.appConfig?.[0]?.tema ? 'Tema claro' : 'Tema oscuro'}><span>{data.appConfig?.[0]?.tema ? 'Tema claro' : 'Tema oscuro'}</span><input type="checkbox" checked={Boolean(data.appConfig?.[0]?.tema)} onChange={async () => persistUpdate(() => saveAppConfig({ theme: !Boolean(data.appConfig?.[0]?.tema) }), 'Tema actualizado')} /><span aria-hidden="true" /></label>
                 <label className="toggle-cell" aria-label="Ver notas"><span>Ver notas</span><input type="checkbox" checked={Boolean(data.appConfig?.[0]?.ver_notas !== false)} onChange={async () => persistUpdate(() => saveAppConfig({ showNotes: !Boolean(data.appConfig?.[0]?.ver_notas !== false) }), 'Configuración visual guardada')} /><span aria-hidden="true" /></label>
-                <label className="toggle-cell" aria-label="Scroll por secciones"><span>Scroll por secciones</span><input type="checkbox" checked={Boolean(data.appConfig?.[0]?.scroll_secciones !== false)} onChange={async () => persistUpdate(() => saveAppConfig({ sectionScroll: !Boolean(data.appConfig?.[0]?.scroll_secciones !== false) }), 'Configuración de scroll guardada')} /><span aria-hidden="true" /></label>
-                <label className="toggle-cell" aria-label="Desactivar animaciones"><span>Desactivar animaciones</span><input type="checkbox" checked={Boolean(data.appConfig?.[0]?.animaciones === false)} onChange={async event => persistUpdate(() => saveAppConfig({ animations: !event.target.checked }), 'Configuración de animaciones guardada')} /><span aria-hidden="true" /></label>
               </div>
             </div>
           </section>
