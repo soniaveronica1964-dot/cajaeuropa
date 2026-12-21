@@ -439,7 +439,6 @@ const navItems = [
 
 const LAST_BOX_STORAGE_KEY = 'cajaeuropa:last-selected-box'
 const ACCOUNT_SECTIONS_STORAGE_KEY = 'cajaeuropa:account-sections'
-const SCROLL_SHAKE_SELECTOR = '.panel, .summary-bar, .goal-strip, .dashboard-side-panel, .state-card, .directory-row, .logistics-data-row, .turn-state-row, .users-card-row, .statistics-shift, .platform-card, .config-card, .goal-row, .task-row, .salary-account-column'
 
 function getAuthDisplayName(user) {
   const displayName = user?.user_metadata?.display_name
@@ -691,43 +690,6 @@ function App({ authUser, onSignOut, onUpdateProfile }) {
     updateScrollPosition()
     return () => window.removeEventListener('scroll', updateScrollPosition)
   }, [])
-
-  useEffect(() => {
-    let frame = 0
-    let resetTimer = 0
-    const getCards = () => document.querySelectorAll(SCROLL_SHAKE_SELECTOR)
-    const resetCards = () => {
-      getCards().forEach(card => {
-        card.classList.add('scroll-shake-target')
-        card.style.setProperty('--scroll-shake-scale', '1')
-      })
-    }
-    const updateCards = () => {
-      frame = 0
-      const phase = window.scrollY * .018
-      const shrink = Math.abs(Math.sin(phase)) * .02
-      getCards().forEach(card => {
-        card.classList.add('scroll-shake-target')
-        card.style.setProperty('--scroll-shake-scale', (1 - shrink).toFixed(3))
-      })
-    }
-    const requestUpdate = () => {
-      window.clearTimeout(resetTimer)
-      if (!frame) frame = window.requestAnimationFrame(updateCards)
-      resetTimer = window.setTimeout(resetCards, 140)
-    }
-    resetCards()
-    document.addEventListener('scroll', requestUpdate, { capture: true, passive: true })
-    window.addEventListener('scroll', requestUpdate, { passive: true })
-    window.addEventListener('resize', requestUpdate)
-    return () => {
-      document.removeEventListener('scroll', requestUpdate, true)
-      window.removeEventListener('scroll', requestUpdate)
-      window.removeEventListener('resize', requestUpdate)
-      if (frame) window.cancelAnimationFrame(frame)
-      window.clearTimeout(resetTimer)
-    }
-  }, [view, appData?.shift?.id])
 
   useLayoutEffect(() => {
     setShowBackToTop(window.scrollY > 0)
@@ -1794,6 +1756,84 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
   }, [sidePanel])
   useEffect(() => setRounding(null), [data.shift?.id])
   useEffect(() => {
+    let unlockAt = 0
+    const scrollOffset = () => {
+      const topbarHeight = Number.parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--topbar-height')) || 74
+      return topbarHeight + 16
+    }
+    const isInteractiveTarget = target => target instanceof Element && Boolean(target.closest(
+      'input, textarea, select, [contenteditable="true"], [role="dialog"], .dashboard-side-panel, .account-credentials-tooltip, .matrix-shared-owner-menu',
+    ))
+    const visibleTargets = () => {
+      const dashboard = document.querySelector('.dashboard-main')
+      if (!dashboard) return []
+      const mobile = window.matchMedia('(max-width: 700px)').matches
+      const topPanels = dashboard.querySelector('.top-panels')
+      const accountPanel = dashboard.querySelector('.account-panel')
+      const holderRows = mobile
+        ? [...dashboard.querySelectorAll('.account-panel .matrix-row:not(.matrix-head)')]
+        : []
+      const secondaryPanels = [...dashboard.querySelectorAll('.three-panels > *')]
+      const operationPanels = [...dashboard.querySelectorAll('.operations-grid > *')]
+      const targets = [
+        topPanels,
+        ...(mobile ? holderRows : [accountPanel]),
+        ...secondaryPanels,
+        ...operationPanels,
+      ].filter(Boolean)
+      return [...new Map(targets.map(target => [target, target])).values()]
+        .filter(target => target.getClientRects().length > 0)
+        .map(target => ({
+          target,
+          top: target.getBoundingClientRect().top + window.scrollY - scrollOffset(),
+        }))
+        .sort((a, b) => a.top - b.top)
+    }
+    const handleWheel = event => {
+      if (
+        event.ctrlKey
+        || event.altKey
+        || event.metaKey
+        || isInteractiveTarget(event.target)
+        || Math.abs(event.deltaX) > Math.abs(event.deltaY)
+        || !event.deltaY
+      ) return
+
+      event.preventDefault()
+      if (performance.now() < unlockAt) return
+
+      const targets = visibleTargets()
+      if (!targets.length) return
+      const direction = Math.sign(event.deltaY)
+      const currentTop = window.scrollY
+      const topPanels = targets.find(item => item.target.classList.contains('top-panels'))
+      const accountTarget = targets.find(item =>
+        item.target.classList.contains('account-panel')
+        || item.target.classList.contains('matrix-row'),
+      )
+      let next
+
+      if (direction > 0) {
+        if (topPanels && accountTarget && currentTop < topPanels.top - 40) {
+          next = accountTarget
+        } else {
+          next = targets.find(item => item.top > currentTop + 8)
+        }
+      } else {
+        next = [...targets].reverse().find(item => item.top < currentTop - 8)
+      }
+
+      if (!next) return
+      unlockAt = performance.now() + 820
+      window.scrollTo({
+        top: Math.max(0, next.top),
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      })
+    }
+    window.addEventListener('wheel', handleWheel, { passive: false })
+    return () => window.removeEventListener('wheel', handleWheel)
+  }, [])
+  useEffect(() => {
     setAccountValueDrafts(current => {
       let changed = false
       const next = { ...current }
@@ -1968,7 +2008,7 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
     </section>
     <div className={`dashboard-grid ${sidePanel ? 'side-panel-open' : ''} ${sidePanel === 'tasks' ? 'tasks-panel-open' : ''}`}>
       <div className="dashboard-main">
-        <div className={`top-panels${invertPublicityExpenses ? ' top-panels-inverted' : ''}`}>{invertPublicityExpenses ? <>{expensesCard}{tipsCard}</> : publicityPanel}<BonusList key={data.shift.id} shiftId={data.shift.id} shift={data.shift} rows={data.bonuses} platforms={data.platforms || []} colors={data.colors || []} onSaved={onSaved} onCreated={onBonusCreated} setToast={setToast} /><ChipSummary chips={data.chips} setToast={setToast} onChipFinalSaved={onChipFinalSaved} onChipFinalPreview={updateChipFinalDraft} /></div>
+        <div className={`top-panels${invertPublicityExpenses ? ' top-panels-inverted' : ''}`} data-scroll-control="top">{invertPublicityExpenses ? <>{expensesCard}{tipsCard}</> : publicityPanel}<BonusList key={data.shift.id} shiftId={data.shift.id} shift={data.shift} rows={data.bonuses} platforms={data.platforms || []} colors={data.colors || []} onSaved={onSaved} onCreated={onBonusCreated} setToast={setToast} /><ChipSummary chips={data.chips} setToast={setToast} onChipFinalSaved={onChipFinalSaved} onChipFinalPreview={updateChipFinalDraft} /></div>
         <AccountMatrix accounts={accounts} holders={accountHolders} wallets={accountWallets} logisticsRows={data.logistics || []} boxes={data.boxes || []} activeTurns={data.activeTurns || []} currentBoxId={data.shift.caja_id} accentColor={accentColor} isLightTheme={isLightTheme} setToast={setToast} onSaved={onSaved} onAccountValueDraft={updateAccountValueDraft} />
         <div className="three-panels"><LogisticsCard rows={data.logistics} accountTypes={data.accountTypes} setToast={setToast} onSaved={onSaved} /><StatusCard boxId={data.shift.caja_id} setToast={setToast} /><UsersCard users={data.users} onCreate={onCreateUser} onEdit={onEditUser} /></div>
         <div className={`operations-grid${invertPublicityExpenses ? ' operations-grid-inverted' : ''}`}>
@@ -4129,7 +4169,7 @@ function AccountMatrix({ accounts, holders, wallets, logisticsRows, boxes, activ
   </div>
 
   return <>
-    <section className="panel account-panel">
+    <section className="panel account-panel" data-scroll-control="cash">
     <div className="matrix-scroll">
     <div className="matrix-content" style={columns}>
     {accounts.length ? <>
