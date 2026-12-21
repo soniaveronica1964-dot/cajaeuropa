@@ -439,6 +439,7 @@ const navItems = [
 
 const LAST_BOX_STORAGE_KEY = 'cajaeuropa:last-selected-box'
 const ACCOUNT_SECTIONS_STORAGE_KEY = 'cajaeuropa:account-sections'
+const SCROLL_SHAKE_SELECTOR = '.panel, .summary-bar, .goal-strip, .dashboard-side-panel, .state-card, .directory-row, .logistics-data-row, .turn-state-row, .users-card-row, .statistics-shift, .platform-card, .config-card, .goal-row, .task-row, .salary-account-column'
 
 function getAuthDisplayName(user) {
   const displayName = user?.user_metadata?.display_name
@@ -690,6 +691,52 @@ function App({ authUser, onSignOut, onUpdateProfile }) {
     updateScrollPosition()
     return () => window.removeEventListener('scroll', updateScrollPosition)
   }, [])
+
+  useEffect(() => {
+    let frame = 0
+    let resetTimer = 0
+    const getCards = () => document.querySelectorAll(SCROLL_SHAKE_SELECTOR)
+    const resetCards = () => {
+      getCards().forEach(card => {
+        card.classList.add('scroll-shake-target')
+        card.style.setProperty('--scroll-shake-x', '0px')
+        card.style.setProperty('--scroll-shake-y', '0px')
+        card.style.setProperty('--scroll-shake-rotate', '0deg')
+        card.style.setProperty('--scroll-shake-scale', '1')
+      })
+    }
+    const updateCards = () => {
+      frame = 0
+      getCards().forEach((card, index) => {
+        card.classList.add('scroll-shake-target')
+        const rect = card.getBoundingClientRect()
+        const progress = Math.max(0, Math.min(1, (window.innerHeight - rect.top) / (window.innerHeight + rect.height)))
+        const phase = progress * Math.PI * 2
+        const direction = index % 2 ? -1 : 1
+        const wave = Math.sin(phase)
+        card.style.setProperty('--scroll-shake-x', `${(wave * 10 * direction).toFixed(2)}px`)
+        card.style.setProperty('--scroll-shake-y', `${(wave * 7 * direction).toFixed(2)}px`)
+        card.style.setProperty('--scroll-shake-rotate', `${(wave * 1.1 * direction).toFixed(2)}deg`)
+        card.style.setProperty('--scroll-shake-scale', (1 + wave * .018 * direction).toFixed(3))
+      })
+    }
+    const requestUpdate = () => {
+      window.clearTimeout(resetTimer)
+      if (!frame) frame = window.requestAnimationFrame(updateCards)
+      resetTimer = window.setTimeout(resetCards, 140)
+    }
+    resetCards()
+    document.addEventListener('scroll', requestUpdate, { capture: true, passive: true })
+    window.addEventListener('scroll', requestUpdate, { passive: true })
+    window.addEventListener('resize', requestUpdate)
+    return () => {
+      document.removeEventListener('scroll', requestUpdate, true)
+      window.removeEventListener('scroll', requestUpdate)
+      window.removeEventListener('resize', requestUpdate)
+      if (frame) window.cancelAnimationFrame(frame)
+      window.clearTimeout(resetTimer)
+    }
+  }, [view, appData?.shift?.id])
 
   useLayoutEffect(() => {
     setShowBackToTop(window.scrollY > 0)
@@ -1755,48 +1802,6 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
     }
   }, [sidePanel])
   useEffect(() => setRounding(null), [data.shift?.id])
-  useEffect(() => {
-    let frame = 0
-    let resetTimer = 0
-    const resetCards = () => {
-      document.querySelectorAll('.operations-grid > *').forEach(card => {
-        card.style.setProperty('--scroll-shake-x', '0px')
-        card.style.setProperty('--scroll-shake-y', '0px')
-        card.style.setProperty('--scroll-shake-rotate', '0deg')
-        card.style.setProperty('--scroll-shake-scale', '1')
-      })
-    }
-    const updateCards = () => {
-      frame = 0
-      document.querySelectorAll('.operations-grid > *').forEach((card, index) => {
-        const rect = card.getBoundingClientRect()
-        const progress = Math.max(0, Math.min(1, (window.innerHeight - rect.top) / (window.innerHeight + rect.height)))
-        const phase = progress * Math.PI * 5 + index * 1.37
-        const x = Math.sin(phase) * 10
-        const y = Math.cos(phase * 1.17) * 7
-        const rotation = Math.sin(phase * .72) * 1.1
-        const scale = 1 + Math.cos(phase * .58) * .018
-        card.style.setProperty('--scroll-shake-x', `${x.toFixed(2)}px`)
-        card.style.setProperty('--scroll-shake-y', `${y.toFixed(2)}px`)
-        card.style.setProperty('--scroll-shake-rotate', `${rotation.toFixed(2)}deg`)
-        card.style.setProperty('--scroll-shake-scale', scale.toFixed(3))
-      })
-    }
-    const requestUpdate = () => {
-      window.clearTimeout(resetTimer)
-      if (!frame) frame = window.requestAnimationFrame(updateCards)
-      resetTimer = window.setTimeout(resetCards, 140)
-    }
-    resetCards()
-    window.addEventListener('scroll', requestUpdate, { passive: true })
-    window.addEventListener('resize', requestUpdate)
-    return () => {
-      window.removeEventListener('scroll', requestUpdate)
-      window.removeEventListener('resize', requestUpdate)
-      if (frame) window.cancelAnimationFrame(frame)
-      window.clearTimeout(resetTimer)
-    }
-  }, [data.shift?.id])
   useEffect(() => {
     setAccountValueDrafts(current => {
       let changed = false

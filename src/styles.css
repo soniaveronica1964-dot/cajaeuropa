@@ -6067,11 +6067,12 @@ html:has(.app-shell[data-theme='light']) {
   .user-detail { grid-template-columns: minmax(0, 1fr); }
 }
 
-.operations-grid > * {
+.scroll-shake-target {
   translate: var(--scroll-shake-x, 0) var(--scroll-shake-y, 0);
   rotate: var(--scroll-shake-rotate, 0);
   scale: var(--scroll-shake-scale, 1);
-  transition: translate 80ms linear, rotate 80ms linear, scale 80ms linear;
+  transform-origin: center;
+  transition: translate 140ms ease-out, rotate 140ms ease-out, scale 140ms ease-out;
   will-change: translate, rotate, scale;
 }
 
