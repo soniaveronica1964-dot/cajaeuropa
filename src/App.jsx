@@ -1757,8 +1757,8 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
   }, [sidePanel])
   useEffect(() => setRounding(null), [data.shift?.id])
   useEffect(() => {
-    let unlockAt = 0
     let activeDirection = 0
+    let controlIndex = -1
     let animationFrame = 0
     const scrollOffset = () => {
       const topbarHeight = Number.parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--topbar-height')) || 74
@@ -1806,7 +1806,6 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
 
       event.preventDefault()
       const direction = Math.sign(event.deltaY)
-      if (performance.now() < unlockAt && direction === activeDirection) return
       if (direction !== activeDirection && animationFrame) {
         window.cancelAnimationFrame(animationFrame)
         animationFrame = 0
@@ -1814,14 +1813,21 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
 
       const targets = visibleTargets()
       if (!targets.length) return
-      activeDirection = direction
       const currentTop = window.scrollY
-      const next = direction > 0
-        ? targets.find(item => item.top > currentTop + 8)
-        : [...targets].reverse().find(item => item.top < currentTop - 8)
-
-      if (!next) return
-      unlockAt = performance.now() + 820
+      const shouldResync = !animationFrame || direction !== activeDirection
+      if (shouldResync) {
+        controlIndex = targets.reduce((nearestIndex, item, index) => (
+          Math.abs(item.top - currentTop) < Math.abs(targets[nearestIndex].top - currentTop)
+            ? index
+            : nearestIndex
+        ), 0)
+      }
+      activeDirection = direction
+      const wheelMarks = Math.max(1, Math.round(Math.abs(event.deltaY) / 100))
+      const nextIndex = controlIndex + direction * wheelMarks
+      if (nextIndex < 0 || nextIndex >= targets.length) return
+      controlIndex = nextIndex
+      const next = targets[nextIndex]
       const targetTop = Math.max(0, next.top)
       const startTop = window.scrollY
       const distance = targetTop - startTop
