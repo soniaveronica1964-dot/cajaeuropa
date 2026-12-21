@@ -6158,10 +6158,6 @@ button:not(:disabled):not([aria-disabled='true']):active,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .operations-grid > * {
-    animation: none;
-  }
-
   button,
   [role='button'] {
     transition: none;
