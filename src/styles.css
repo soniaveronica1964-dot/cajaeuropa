@@ -6067,62 +6067,12 @@ html:has(.app-shell[data-theme='light']) {
   .user-detail { grid-template-columns: minmax(0, 1fr); }
 }
 
-@keyframes dashboard-card-scroll-drift {
-  0% {
-    translate: -10px 7px;
-    rotate: -1.1deg;
-    scale: .985;
-    filter: brightness(.98);
-  }
-  14% {
-    translate: 8px -5px;
-    rotate: .9deg;
-    scale: 1.012;
-  }
-  28% {
-    translate: -6px -7px;
-    rotate: -.7deg;
-    scale: .995;
-  }
-  42% {
-    translate: 9px 4px;
-    rotate: 1deg;
-    scale: 1.018;
-  }
-  56% {
-    translate: 0 0;
-    rotate: 0;
-    scale: 1;
-    filter: brightness(1);
-  }
-  70% {
-    translate: -9px 6px;
-    rotate: -.95deg;
-    scale: 1.015;
-  }
-  84% {
-    translate: 7px -6px;
-    rotate: .8deg;
-    scale: .992;
-  }
-  100% {
-    translate: 10px 7px;
-    rotate: 1.1deg;
-    scale: .985;
-    filter: brightness(.98);
-  }
-}
-
-@supports (animation-timeline: view()) {
-  .operations-grid > * {
-    animation: dashboard-card-scroll-drift linear both;
-    animation-timeline: view(block);
-    animation-range: entry 0% exit 100%;
-  }
-
-  .operations-grid > :nth-child(even) {
-    animation-direction: reverse;
-  }
+.operations-grid > * {
+  translate: var(--scroll-shake-x, 0) var(--scroll-shake-y, 0);
+  rotate: var(--scroll-shake-rotate, 0);
+  scale: var(--scroll-shake-scale, 1);
+  transition: translate 80ms linear, rotate 80ms linear, scale 80ms linear;
+  will-change: translate, rotate, scale;
 }
 
 /* Magnification without affecting layout or neighboring controls. */

@@ -1756,6 +1756,37 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
   }, [sidePanel])
   useEffect(() => setRounding(null), [data.shift?.id])
   useEffect(() => {
+    let frame = 0
+    const updateCards = () => {
+      frame = 0
+      document.querySelectorAll('.operations-grid > *').forEach((card, index) => {
+        const rect = card.getBoundingClientRect()
+        const progress = Math.max(0, Math.min(1, (window.innerHeight - rect.top) / (window.innerHeight + rect.height)))
+        const phase = progress * Math.PI * 5 + index * 1.37
+        const x = Math.sin(phase) * 10
+        const y = Math.cos(phase * 1.17) * 7
+        const rotation = Math.sin(phase * .72) * 1.1
+        const scale = 1 + Math.cos(phase * .58) * .018
+        card.style.setProperty('--scroll-shake-x', `${x.toFixed(2)}px`)
+        card.style.setProperty('--scroll-shake-y', `${y.toFixed(2)}px`)
+        card.style.setProperty('--scroll-shake-rotate', `${rotation.toFixed(2)}deg`)
+        card.style.setProperty('--scroll-shake-scale', scale.toFixed(3))
+      })
+    }
+    const requestUpdate = () => {
+      if (frame) return
+      frame = window.requestAnimationFrame(updateCards)
+    }
+    updateCards()
+    window.addEventListener('scroll', requestUpdate, { passive: true })
+    window.addEventListener('resize', requestUpdate)
+    return () => {
+      window.removeEventListener('scroll', requestUpdate)
+      window.removeEventListener('resize', requestUpdate)
+      if (frame) window.cancelAnimationFrame(frame)
+    }
+  }, [data.shift?.id])
+  useEffect(() => {
     setAccountValueDrafts(current => {
       let changed = false
       const next = { ...current }
