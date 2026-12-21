@@ -6069,29 +6069,47 @@ html:has(.app-shell[data-theme='light']) {
 
 @keyframes dashboard-card-scroll-drift {
   0% {
-    translate: -4px 3px;
-    rotate: -.35deg;
-    scale: .998;
+    translate: -10px 7px;
+    rotate: -1.1deg;
+    scale: .985;
+    filter: brightness(.98);
   }
-  25% {
-    translate: 3px -2px;
-    rotate: .28deg;
-    scale: 1;
+  14% {
+    translate: 8px -5px;
+    rotate: .9deg;
+    scale: 1.012;
   }
-  50% {
+  28% {
+    translate: -6px -7px;
+    rotate: -.7deg;
+    scale: .995;
+  }
+  42% {
+    translate: 9px 4px;
+    rotate: 1deg;
+    scale: 1.018;
+  }
+  56% {
     translate: 0 0;
     rotate: 0;
-    scale: 1.004;
-  }
-  75% {
-    translate: 4px 2px;
-    rotate: .32deg;
     scale: 1;
+    filter: brightness(1);
+  }
+  70% {
+    translate: -9px 6px;
+    rotate: -.95deg;
+    scale: 1.015;
+  }
+  84% {
+    translate: 7px -6px;
+    rotate: .8deg;
+    scale: .992;
   }
   100% {
-    translate: -3px -3px;
-    rotate: -.25deg;
-    scale: .998;
+    translate: 10px 7px;
+    rotate: 1.1deg;
+    scale: .985;
+    filter: brightness(.98);
   }
 }
 
@@ -6100,6 +6118,10 @@ html:has(.app-shell[data-theme='light']) {
     animation: dashboard-card-scroll-drift linear both;
     animation-timeline: view(block);
     animation-range: entry 0% exit 100%;
+  }
+
+  .operations-grid > :nth-child(even) {
+    animation-direction: reverse;
   }
 }
 
