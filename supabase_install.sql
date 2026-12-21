@@ -41,6 +41,8 @@ CREATE TABLE app_config (
     imagen_mini TEXT,
     tema BOOLEAN NOT NULL DEFAULT FALSE,
     ver_notas BOOLEAN NOT NULL DEFAULT TRUE,
+    scroll_secciones BOOLEAN NOT NULL DEFAULT TRUE,
+    animaciones BOOLEAN NOT NULL DEFAULT TRUE,
     singleton BOOLEAN NOT NULL DEFAULT TRUE,
     CONSTRAINT chk_app_config_singleton CHECK (singleton),
     CONSTRAINT uq_app_config_singleton UNIQUE (singleton)

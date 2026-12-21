@@ -950,6 +950,8 @@ function App({ authUser, onSignOut, onUpdateProfile }) {
   const appName = appConfig?.nombre || 'Caja Europa'
   const pageTitle = appData ? `Caja ${appName} | Control Operativo` : 'Caja | Control Operativo'
   const isLightTheme = Boolean(appConfig?.tema)
+  const sectionScrollEnabled = appConfig?.scroll_secciones !== false
+  const animationsEnabled = appConfig?.animaciones !== false
   const appImageReference = appConfig?.imagen_mini || appConfig?.imagen
   const appImagePreview = getStoragePublicUrl(appImageReference)
   const hasPendingNotes = Boolean(
@@ -1106,6 +1108,7 @@ function App({ authUser, onSignOut, onUpdateProfile }) {
       className="app-shell"
       data-scroll-control="page-top"
       data-theme={isLightTheme ? 'light' : 'dark'}
+      data-animations-disabled={animationsEnabled ? undefined : 'true'}
       style={{ '--accent': accentColor }}
       onInputCapture={handleFieldModification}
       onChangeCapture={handleFieldModification}
@@ -1222,7 +1225,7 @@ function App({ authUser, onSignOut, onUpdateProfile }) {
           {!loadError && !appData && <div className="empty-state"><strong>Cargando datos</strong><p>Consultando el turno y la información operativa.</p></div>}
           {!loadError && appData && view === 'dashboard' && !appData.shift && !appData.boxes?.length && <SetupWizard onCreated={reloadData} setToast={setToast} />}
           {!loadError && appData && view === 'dashboard' && !appData.shift && appData.boxes?.length > 0 && <div className="empty-state"><strong>No hay un turno abierto</strong><p>Configurá o abrí un turno desde Supabase para comenzar a operar.</p></div>}
-          {!loadError && appData && view === 'dashboard' && appData.shift && <Dashboard data={appData} accentColor={accentColor} snapshotAccentColor={boxAccentColor} isLightTheme={isLightTheme} invertPublicityExpenses={hasInvertedDashboardLayout(authUser)} openGoal={openGoal} setOpenGoal={setOpenGoal} setToast={setToast} onSaved={reloadData} onBonusCreated={updateBonusData} onCreateUser={() => setUserCreateOpen(true)} onEditUser={setUserEditing} onChipFinalSaved={updateChipFinalData} onRoundingChange={updateRoundingData} onDiscrepancyChange={setCashDiscrepancyPreview} snapshotRef={snapshotRef} />}
+          {!loadError && appData && view === 'dashboard' && appData.shift && <Dashboard data={appData} accentColor={accentColor} snapshotAccentColor={boxAccentColor} isLightTheme={isLightTheme} sectionScrollEnabled={sectionScrollEnabled} invertPublicityExpenses={hasInvertedDashboardLayout(authUser)} openGoal={openGoal} setOpenGoal={setOpenGoal} setToast={setToast} onSaved={reloadData} onBonusCreated={updateBonusData} onCreateUser={() => setUserCreateOpen(true)} onEditUser={setUserEditing} onChipFinalSaved={updateChipFinalData} onRoundingChange={updateRoundingData} onDiscrepancyChange={setCashDiscrepancyPreview} snapshotRef={snapshotRef} />}
           {!loadError && appData && view === 'stats' && <Statistics data={appData} />}
           {!loadError && appData && view === 'logistics' && <LiveLogistics data={appData} setToast={setToast} onSaved={reloadData} />}
           {!loadError && appData && view === 'users' && <LiveUsersView users={appData.users} boxes={appData.boxes || []} selectedBoxId={selectedBoxId} onCreate={() => setUserCreateOpen(true)} onEdit={setUserEditing} onSaved={reloadData} setToast={setToast} />}
@@ -1742,7 +1745,7 @@ function readDashboardPanelPreference() {
   }
 }
 
-function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, invertPublicityExpenses, openGoal, setOpenGoal, setToast, onSaved, onBonusCreated, onCreateUser, onEditUser, onChipFinalSaved, onRoundingChange, onDiscrepancyChange, snapshotRef }) {
+function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, sectionScrollEnabled, invertPublicityExpenses, openGoal, setOpenGoal, setToast, onSaved, onBonusCreated, onCreateUser, onEditUser, onChipFinalSaved, onRoundingChange, onDiscrepancyChange, snapshotRef }) {
   const [rounding, setRounding] = useState(null)
   const [accountValueDrafts, setAccountValueDrafts] = useState({})
   const [chipFinalDrafts, setChipFinalDrafts] = useState({})
@@ -1757,6 +1760,7 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
   }, [sidePanel])
   useEffect(() => setRounding(null), [data.shift?.id])
   useEffect(() => {
+    if (!sectionScrollEnabled) return undefined
     let activeDirection = 0
     let controlIndex = -1
     let animationFrame = 0
@@ -1865,7 +1869,7 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
       window.removeEventListener('wheel', handleWheel)
       if (animationFrame) window.cancelAnimationFrame(animationFrame)
     }
-  }, [])
+  }, [sectionScrollEnabled])
   useEffect(() => {
     setAccountValueDrafts(current => {
       let changed = false
@@ -7851,6 +7855,8 @@ function LiveSettings({ data, selectedBoxId, setToast, onSaved, onCloseBox }) {
               <div className="app-config-toggles">
                 <label className="toggle-cell" aria-label={data.appConfig?.[0]?.tema ? 'Tema claro' : 'Tema oscuro'}><span>{data.appConfig?.[0]?.tema ? 'Tema claro' : 'Tema oscuro'}</span><input type="checkbox" checked={Boolean(data.appConfig?.[0]?.tema)} onChange={async () => persistUpdate(() => saveAppConfig({ theme: !Boolean(data.appConfig?.[0]?.tema) }), 'Tema actualizado')} /><span aria-hidden="true" /></label>
                 <label className="toggle-cell" aria-label="Ver notas"><span>Ver notas</span><input type="checkbox" checked={Boolean(data.appConfig?.[0]?.ver_notas !== false)} onChange={async () => persistUpdate(() => saveAppConfig({ showNotes: !Boolean(data.appConfig?.[0]?.ver_notas !== false) }), 'Configuración visual guardada')} /><span aria-hidden="true" /></label>
+                <label className="toggle-cell" aria-label="Scroll por secciones"><span>Scroll por secciones</span><input type="checkbox" checked={Boolean(data.appConfig?.[0]?.scroll_secciones !== false)} onChange={async () => persistUpdate(() => saveAppConfig({ sectionScroll: !Boolean(data.appConfig?.[0]?.scroll_secciones !== false) }), 'Configuración de scroll guardada')} /><span aria-hidden="true" /></label>
+                <label className="toggle-cell" aria-label="Desactivar animaciones"><span>Desactivar animaciones</span><input type="checkbox" checked={Boolean(data.appConfig?.[0]?.animaciones === false)} onChange={async event => persistUpdate(() => saveAppConfig({ animations: !event.target.checked }), 'Configuración de animaciones guardada')} /><span aria-hidden="true" /></label>
               </div>
             </div>
           </section>
