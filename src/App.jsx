@@ -1832,7 +1832,7 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
       const targetTop = Math.max(0, next.top)
       const startTop = window.scrollY
       const distance = targetTop - startTop
-      const duration = 560
+      const duration = 340
       const dashboard = document.querySelector('.dashboard-main')
       if (animationFrame) window.cancelAnimationFrame(animationFrame)
       dashboard?.classList.add('is-wheel-moving')

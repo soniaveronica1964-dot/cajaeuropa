@@ -4737,7 +4737,8 @@ html:has(.app-shell[data-theme='light']) {
 
 .dashboard-main {
   filter: none;
-  transition: filter 90ms linear;
+  transition: filter 140ms ease-out;
+  will-change: filter;
 }
 
 .dashboard-main.is-wheel-moving {
