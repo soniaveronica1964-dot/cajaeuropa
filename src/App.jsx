@@ -1757,6 +1757,7 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
   useEffect(() => setRounding(null), [data.shift?.id])
   useEffect(() => {
     let unlockAt = 0
+    let activeDirection = 0
     let animationFrame = 0
     let snapStyle = ''
     const scrollOffset = () => {
@@ -1764,7 +1765,7 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
       return topbarHeight + 16
     }
     const isInteractiveTarget = target => target instanceof Element && Boolean(target.closest(
-      'input, textarea, select, [contenteditable="true"], [role="dialog"], .dashboard-side-panel, .account-credentials-tooltip, .matrix-shared-owner-menu',
+      'textarea, select, [contenteditable="true"], [role="dialog"], .dashboard-side-panel, .account-credentials-tooltip, .matrix-shared-owner-menu',
     ))
     const visibleTargets = () => {
       const dashboard = document.querySelector('.dashboard-main')
@@ -1803,11 +1804,17 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, inver
       ) return
 
       event.preventDefault()
-      if (performance.now() < unlockAt) return
+      const direction = Math.sign(event.deltaY)
+      if (performance.now() < unlockAt && direction === activeDirection) return
+      if (direction !== activeDirection && animationFrame) {
+        window.cancelAnimationFrame(animationFrame)
+        animationFrame = 0
+        document.documentElement.style.scrollSnapType = snapStyle
+      }
 
       const targets = visibleTargets()
       if (!targets.length) return
-      const direction = Math.sign(event.deltaY)
+      activeDirection = direction
       const currentTop = window.scrollY
       const topPanels = targets.find(item => item.target.classList.contains('top-panels'))
       const accountTarget = targets.find(item =>
