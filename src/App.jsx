@@ -1811,7 +1811,7 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, secti
       return topbarHeight + 16
     }
     const isInteractiveTarget = target => target instanceof Element && Boolean(target.closest(
-      'textarea, select, [contenteditable="true"], [role="dialog"], .account-credentials-tooltip, .matrix-shared-owner-menu',
+      'textarea, select, [contenteditable="true"], [role="dialog"], .account-credentials-tooltip, .matrix-shared-owner-menu, .turn-state-scroll, .users-card-list',
     ))
     const visibleTargets = () => {
       const dashboard = document.querySelector('.dashboard-main')
