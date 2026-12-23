@@ -1635,19 +1635,44 @@ export async function updateSalaryAccountValue(valueLinkId, value) {
 
 async function resolveSalaryAccountForShift(shiftId) {
   const { data: shift, error: shiftError } = await supabase.from('turnos')
-    .select('id, caja_id, dia_turno_id, dias_turno(tipo_turno_id)')
+    .select('id, caja_id, dia_turno_id, dias_turno(tipo_turno_id, dia_semana, hora_inicio, tipos_turno(nombre))')
     .eq('id', shiftId)
     .single()
   if (shiftError) throw shiftError
   const day = shift.dias_turno
   if (!day) return null
 
+  let franchiseDayId = shift.dia_turno_id
+  const shiftTypeName = String(day.tipos_turno?.nombre || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('es')
+  const startHour = Number.parseInt(String(day.hora_inicio || '').split(':')[0], 10)
+  const isEarlyNight = shiftTypeName.includes('noche')
+    && Number.isInteger(startHour)
+    && startHour >= 0
+    && startHour < 8
+
+  if (isEarlyNight) {
+    const weekday = Number(day.dia_semana)
+    if (Number.isInteger(weekday) && weekday >= 1 && weekday <= 7) {
+      const previousWeekday = weekday === 1 ? 7 : weekday - 1
+      const { data: previousDay, error: previousDayError } = await supabase.from('dias_turno')
+        .select('id')
+        .eq('tipo_turno_id', day.tipo_turno_id)
+        .eq('dia_semana', previousWeekday)
+        .maybeSingle()
+      if (previousDayError) throw previousDayError
+      if (previousDay?.id != null) franchiseDayId = previousDay.id
+    }
+  }
+
   const [accounts, franchiseRows] = await Promise.all([
     query('cuentas_sueldo', 'id, titular_sueldo_id, modo_asignacion, caja_id, tipo_turno_id, titulares_sueldo!inner(nombre, is_off)', request => request
       .eq('activa', true)
       .eq('titulares_sueldo.is_off', false)),
     query('cuentas_sueldo_franquero', 'cuenta_sueldo_id, es_franco, dia_turno_id', request => (
-      request.eq('dia_turno_id', shift.dia_turno_id)
+      request.eq('dia_turno_id', franchiseDayId)
     )),
   ])
   const accountById = new Map(accounts.map(account => [String(account.id), account]))
