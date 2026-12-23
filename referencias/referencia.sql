@@ -607,6 +607,7 @@ CREATE TABLE lineas_bonos (
     bono_id BIGINT NOT NULL REFERENCES bonos(id)
         ON DELETE CASCADE,
     valor NUMERIC(14,2) NOT NULL,
+    monto_carga NUMERIC(14,2) CHECK (monto_carga IS NULL OR monto_carga > 0),
     recuperado BOOLEAN NOT NULL DEFAULT FALSE,
     es_publicidad BOOLEAN NOT NULL DEFAULT FALSE,
     plataforma_origen SMALLINT CHECK (plataforma_origen IN (1, 2)),

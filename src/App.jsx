@@ -1811,7 +1811,7 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, secti
       return topbarHeight + 16
     }
     const isInteractiveTarget = target => target instanceof Element && Boolean(target.closest(
-      'textarea, select, [contenteditable="true"], [role="dialog"], .account-credentials-tooltip, .matrix-shared-owner-menu, .turn-state-scroll, .users-card-list',
+      'textarea, select, [contenteditable="true"], [role="dialog"], .account-credentials-tooltip, .matrix-shared-owner-menu, .turn-state-scroll, .users-card-list, .bonus-history-scroll',
     ))
     const visibleTargets = () => {
       const dashboard = document.querySelector('.dashboard-main')
@@ -3229,6 +3229,12 @@ function BonusOriginIndicator({ bonus, platforms, colors }) {
   />
 }
 
+function BonusLoadLabel({ bonus, className = '' }) {
+  const loadValue = Number(bonus.monto_carga)
+  if (!Number.isFinite(loadValue) || loadValue <= 0) return null
+  return <small className={className}>Carga {moneyWithCents.format(loadValue)}</small>
+}
+
 function bonusNetTotal(rows) {
   return rows.reduce((net, bonus) => {
     const amount = Number(bonus.valor || 0)
@@ -3361,6 +3367,7 @@ function BonusList({ shiftId, shift, rows, platforms, colors, onSaved, onCreated
           <BonusOriginIndicator bonus={bonus} platforms={platforms} colors={colors} />
           <time>{new Date(bonus.fecha_hora_creacion).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</time>
           <span aria-hidden="true">-</span>
+          <BonusLoadLabel bonus={bonus} className="bonus-recent-load" />
           <input
             aria-label={`Monto de bono ${bonusTypeLabels[bonusTypeOf(bonus)]}`}
             defaultValue={moneyWithCents.format(bonus.valor)}
@@ -3813,6 +3820,7 @@ function BonusHistoryContent({ bonuses, shift, platforms = [], colors = [], onSa
             <button type="button" className={`icon-button${hasNote ? ' has-note' : ''}`} title={hasNote ? 'Ver/editar nota' : 'Agregar nota'} aria-label={hasNote ? 'Ver/editar nota' : 'Agregar nota'} onClick={() => { setEditingNoteId(bonus.id); setNoteDraft(bonus.notas || '') }} disabled={savingId === bonus.id}><FileText size={13} /></button>
             <button type="button" className="icon-button" title="Borrar bono" aria-label="Borrar bono" onClick={() => removeBonus(bonus)} disabled={savingId === bonus.id}><Trash2 size={13} /></button>
           </div>
+          <BonusLoadLabel bonus={bonus} className="bonus-history-load" />
           {editingNoteId === bonus.id && <div className="bonus-note-editor"><textarea value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} placeholder="Nota del bono" /><button type="button" className="icon-button" title="Guardar nota" onClick={() => saveNote(bonus)} disabled={savingId === bonus.id}><Check size={13} /></button><button type="button" className="icon-button" title="Cancelar edición" onClick={() => setEditingNoteId(null)} disabled={savingId === bonus.id}><X size={13} /></button></div>}
         </article>
       }) : <p className="bonus-history-empty">Sin bonos</p>}
@@ -5024,6 +5032,7 @@ function BonusOperationCard({ shiftId, shift, rows, platforms, colors, onSaved, 
         <span>{bonusTypeLabels[bonusTypeOf(row)]}{row.pending && <small className="bonus-pending-status"> · Guardando…</small>}</span>
         <BonusOriginIndicator bonus={row} platforms={platforms} colors={colors} />
         <time>{new Date(row.fecha_hora_creacion).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</time>
+        <BonusLoadLabel bonus={row} className="operation-bonus-load" />
         <b className="operation-bonus-amount"><input
           aria-label={`Monto de bono ${bonusTypeLabels[bonusTypeOf(row)]}`}
           defaultValue={moneyWithCents.format(row.valor)}

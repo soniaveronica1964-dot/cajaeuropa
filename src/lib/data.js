@@ -50,7 +50,7 @@ async function queryAll(table, columns, configure = () => {}) {
 function loadBonusLinesForShift(shiftId) {
   return query(
     'lineas_bonos',
-    'id, bono_id, valor, recuperado, es_publicidad, plataforma_origen, notas, fecha_hora_creacion, bonos!inner(turno_id)',
+    'id, bono_id, valor, monto_carga, recuperado, es_publicidad, plataforma_origen, notas, fecha_hora_creacion, bonos!inner(turno_id)',
     request => request.eq('bonos.turno_id', shiftId).order('fecha_hora_creacion', { ascending: false }),
   )
 }
@@ -978,7 +978,16 @@ function bonusPlatformOrigin(value) {
   return platformOrigin
 }
 
-export async function createBonusLine(shiftId, { value, type = 'granted', notes, bonusId, platformOrigin = null }) {
+function bonusLoadAmount(value) {
+  if (value == null || value === '') return null
+  const amount = Number(value)
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new Error('El monto de la carga del bono no es válido')
+  }
+  return roundAmountToCents(amount)
+}
+
+export async function createBonusLine(shiftId, { value, loadValue = null, type = 'granted', notes, bonusId, platformOrigin = null }) {
   requireSupabase()
   if (bonusId == null) {
     const { data: bonus, error: bonusError } = await supabase.from('bonos')
@@ -991,6 +1000,7 @@ export async function createBonusLine(shiftId, { value, type = 'granted', notes,
   const { data, error } = await supabase.from('lineas_bonos').insert({
     bono_id: bonusId,
     valor: Math.max(0, Number(value) || 0),
+    monto_carga: bonusLoadAmount(loadValue),
     ...bonusTypeFields(type),
     plataforma_origen: bonusPlatformOrigin(platformOrigin),
     notas: notes?.trim() || null,
@@ -1000,11 +1010,12 @@ export async function createBonusLine(shiftId, { value, type = 'granted', notes,
   return data
 }
 
-export async function updateBonusLine(id, { type, notes, value, platformOrigin }) {
+export async function updateBonusLine(id, { type, notes, value, loadValue, platformOrigin }) {
   const values = {}
   if (type !== undefined) Object.assign(values, bonusTypeFields(type))
   if (notes !== undefined) values.notas = notes?.trim() || null
   if (value !== undefined) values.valor = Math.max(0, Number(value) || 0)
+  if (loadValue !== undefined) values.monto_carga = bonusLoadAmount(loadValue)
   if (platformOrigin !== undefined) values.plataforma_origen = bonusPlatformOrigin(platformOrigin)
   const line = await updateRow('lineas_bonos', id, values)
   await recalculateBonusTotals(line.bono_id)
@@ -3666,7 +3677,7 @@ export async function loadStatistics(from, to, cajaIds = null) {
       else if (cajaIds != null) next = next.eq('turnos.caja_id', cajaIds)
       return next
     }),
-    queryAll('lineas_bonos', 'id, valor, recuperado, es_publicidad, plataforma_origen, fecha_hora_creacion, bonos!inner(turno_id, turnos!inner(fecha_hora_inicio, caja_id))', request => {
+    queryAll('lineas_bonos', 'id, valor, monto_carga, recuperado, es_publicidad, plataforma_origen, fecha_hora_creacion, bonos!inner(turno_id, turnos!inner(fecha_hora_inicio, caja_id))', request => {
       let next = request.gte('fecha_hora_creacion', from).lte('fecha_hora_creacion', to)
       if (Array.isArray(cajaIds)) next = next.in('bonos.turnos.caja_id', cajaIds)
       else if (cajaIds != null) next = next.eq('bonos.turnos.caja_id', cajaIds)
