@@ -189,6 +189,10 @@ const numberWithoutCents = new Intl.NumberFormat('es-AR', { maximumFractionDigit
 const numberCompact = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 })
 const LAST_SAVED_STORAGE_KEY = 'caja:last-saved-at'
 
+function PagePortal({ children }) {
+  return createPortal(children, document.body)
+}
+
 function currentDateTimeInput() {
   const localDate = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
   return localDate.toISOString().slice(0, 16)
@@ -1360,7 +1364,7 @@ function AccountModal({ user, colors = [], defaultAccentColor, defaultBoxName, d
     }
   }
 
-  return <div className="modal-backdrop account-modal-backdrop" onMouseDown={event => {
+  return <PagePortal><div className="modal-backdrop account-modal-backdrop" onMouseDown={event => {
     if (event.target === event.currentTarget && !busy) onClose()
   }}>
     <section className="modal account-modal" role="dialog" aria-modal="true" aria-labelledby="account-modal-title" onMouseDown={event => event.stopPropagation()}>
@@ -1448,7 +1452,7 @@ function AccountModal({ user, colors = [], defaultAccentColor, defaultBoxName, d
         </footer>
       </form>
     </section>
-  </div>
+  </div></PagePortal>
 }
 
 function GoalStrip({ open, onToggle, goals = [] }) {
@@ -3827,7 +3831,7 @@ function BonusHistoryModal({ bonuses, shift, platforms = [], colors = [], onClos
     return result
   }, { granted: 0, recovered: 0, publicity: 0 })
   const net = totals.granted - totals.recovered + totals.publicity
-  return <div className="modal-backdrop bonus-history-backdrop" onClick={onClose}>
+  return <PagePortal><div className="modal-backdrop bonus-history-backdrop" onClick={onClose}>
     <section className={`bonus-history-modal history-view-dialog ${editableAmounts ? 'bonus-history-modal-detailed' : ''}`} role="dialog" aria-modal="true" aria-label="Bonos del turno" onClick={(event) => event.stopPropagation()}>
       <header><div><h2>{editableAmounts ? 'Bonos' : 'Bonos del turno'}</h2><span>{editableAmounts ? `Bonos: ${counts.granted} Otorgados | ${counts.recovered} Recuperados | ${counts.publicity} Publicidad` : 'Revisá y editá los registros del turno'}</span></div><button type="button" className="modal-close" title="Cerrar" aria-label="Cerrar" onClick={onClose}><X size={17} /></button></header>
       <div className="bonus-history-scroll"><BonusHistoryContent bonuses={bonuses} shift={shift} platforms={platforms} colors={colors} onSaved={onSaved} onDeleted={onDeleted} setToast={setToast} editableAmounts={editableAmounts} /></div>
@@ -3841,7 +3845,7 @@ function BonusHistoryModal({ bonuses, shift, platforms = [], colors = [], onClos
         {!showTotals && <button type="button" className="primary-button" onClick={onClose}>Listo <Check size={14} /></button>}
       </footer>
     </section>
-  </div>
+  </div></PagePortal>
 }
 function ChipSummary({ chips, setToast, onChipFinalSaved, onChipFinalPreview }) {
   const formatValue = (value) => value == null ? '' : Math.round(Number(value)).toLocaleString('es-AR')
@@ -4742,7 +4746,7 @@ function ExpenseHistoryModal({ rows, options, onClose, onSaved, setToast }) {
     }
   }
 
-  return <div className="modal-backdrop expense-history-backdrop" onClick={() => !saving && !savingId && onClose()}>
+  return <PagePortal><div className="modal-backdrop expense-history-backdrop" onClick={() => !saving && !savingId && onClose()}>
     <section className="bonus-history-modal expense-history-modal history-view-dialog" role="dialog" aria-modal="true" aria-label="Gastos del turno" onClick={event => event.stopPropagation()}>
       <header>
         <div><h2><FileText size={16} /> Gastos del turno</h2><span>Editá los datos completos de cada movimiento.</span></div>
@@ -4764,7 +4768,7 @@ function ExpenseHistoryModal({ rows, options, onClose, onSaved, setToast }) {
       </div>
       <footer><button className="close-button" type="button" onClick={saveAll} disabled={saving || Boolean(savingId)}>{saving ? 'Guardando...' : 'Listo'} <Check size={15} /></button></footer>
     </section>
-  </div>
+  </div></PagePortal>
 }
 
 function OperationHistoryModal({ title, items, onClose, onSaveItem, onDeleteItem, onSaved, setToast, detailOptions = null, detailLabel = 'Usuario', allowNegativeAmounts = false }) {
@@ -4849,7 +4853,7 @@ function OperationHistoryModal({ title, items, onClose, onSaveItem, onDeleteItem
     }
   }
 
-  return <div className="modal-backdrop operation-history-backdrop" onClick={() => !saving && !savingId && onClose()}>
+  return <PagePortal><div className="modal-backdrop operation-history-backdrop" onClick={() => !saving && !savingId && onClose()}>
     <section className="bonus-history-modal operation-history-modal history-view-dialog" role="dialog" aria-modal="true" aria-label={title} onClick={event => event.stopPropagation()}>
       <header>
         <div><h2><Eye size={16} /> {title}</h2><span>{items.length} registros</span></div>
@@ -4879,7 +4883,7 @@ function OperationHistoryModal({ title, items, onClose, onSaveItem, onDeleteItem
       </div>
       <footer><button className="close-button" type="button" onClick={editable ? saveAll : onClose} disabled={saving || Boolean(savingId)}>{saving ? 'Guardando...' : 'Listo'} <Check size={15} /></button></footer>
     </section>
-  </div>
+  </div></PagePortal>
 }
 
 function BonusOperationCard({ shiftId, shift, rows, platforms, colors, onSaved, onCreated, setToast }) {
@@ -4891,6 +4895,9 @@ function BonusOperationCard({ shiftId, shift, rows, platforms, colors, onSaved, 
   const [savingRecentId, setSavingRecentId] = useState(null)
   const [hiddenRecentIds, setHiddenRecentIds] = useState(() => new Set())
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [entryOpen, setEntryOpen] = useState(false)
+  const [entryNotes, setEntryNotes] = useState('')
+  const [entrySaving, setEntrySaving] = useState(false)
   const displayRows = [...rows, ...optimisticRows.filter(optimistic => !rows.some(row => String(row.id) === String(optimistic.id)))]
     .sort((left, right) => new Date(right.fecha_hora_creacion) - new Date(left.fecha_hora_creacion))
   const activeRows = displayRows.filter(row => !hiddenRecentIds.has(row.id))
@@ -4939,6 +4946,30 @@ function BonusOperationCard({ shiftId, shift, rows, platforms, colors, onSaved, 
       setToast(error.message || 'No se pudo guardar el bono')
     }
   }
+  const saveManualEntry = async () => {
+    const amount = parseLocalizedAmount(value)
+    if (!(amount > 0)) { setToast('Ingresá un monto válido'); return }
+    setEntrySaving(true)
+    try {
+      const createdBonus = await createBonusLine(shiftId, {
+        value: amount,
+        type,
+        platformOrigin,
+        notes: entryNotes,
+        bonusId: rows[0]?.bono_id,
+      })
+      setValue('')
+      setEntryNotes('')
+      setEntryOpen(false)
+      setType('granted')
+      setToast(`${bonusTypeLabels[type]} guardado`)
+      onCreated(createdBonus)
+    } catch (error) {
+      setToast(error.message || 'No se pudo guardar el bono')
+    } finally {
+      setEntrySaving(false)
+    }
+  }
   const saveRecentAmount = async (event, bonus) => {
     if (event.type === 'keydown' && event.key !== 'Enter') return
     if (event.type === 'keydown') {
@@ -4979,7 +5010,7 @@ function BonusOperationCard({ shiftId, shift, rows, platforms, colors, onSaved, 
   }
   return <section className="panel operation-card operation-bonus-card">
     <PanelTitle icon={Gift} title="Bonos" meta={`Bonos: ${grantedCount} Otorgados | ${recoveredCount} Recuperados | ${publicityCount} Publicidad`} action={<div className="operation-panel-actions">
-      <button className="icon-button bonus-placeholder-button" type="button" title="Agregar bono manual próximamente" aria-label="Agregar bono manual próximamente"><Plus size={15} /></button>
+      <button className="icon-button bonus-placeholder-button" type="button" title="Agregar bono manual" aria-label="Agregar bono manual" onClick={() => setEntryOpen(true)}><Plus size={15} /></button>
       <button className="icon-button history-view-trigger" type="button" title="Ver bonos del turno" aria-label="Ver bonos del turno" onClick={() => setHistoryOpen(true)}><Eye size={15} /></button>
     </div>} />
     <div className={`bonus-inline-entry bonus-type-${type}`}>
@@ -5012,6 +5043,30 @@ function BonusOperationCard({ shiftId, shift, rows, platforms, colors, onSaved, 
       <div><span>Neto</span><strong>{moneyWithCents.format(bonusNetTotal(activeRows))}</strong></div>
     </footer>
     {historyOpen && <BonusHistoryModal bonuses={activeRows} shift={shift} platforms={platforms} colors={colors} onClose={() => setHistoryOpen(false)} onSaved={onSaved} onDeleted={id => setHiddenRecentIds(current => new Set(current).add(id))} setToast={setToast} editableAmounts />}
+    {entryOpen && <PagePortal><div className="modal-backdrop" onClick={() => !entrySaving && setEntryOpen(false)}>
+      <section className="modal bonus-entry-modal" role="dialog" aria-modal="true" aria-label="Agregar bono" onClick={event => event.stopPropagation()}>
+        <button className="modal-close" type="button" title="Cerrar" aria-label="Cerrar" onClick={() => setEntryOpen(false)} disabled={entrySaving}><X size={18} /></button>
+        <div className="modal-icon"><Gift size={20} /></div>
+        <h2>Agregar bono</h2>
+        <p>Elegí el tipo, indicá el monto y confirmá.</p>
+        <label className="modal-field"><span>Tipo</span><select value={type} onChange={event => setType(event.target.value)} disabled={entrySaving}>
+          <option value="granted">Otorgado</option>
+          <option value="recovered">Recuperado</option>
+          <option value="publicity">Publicidad</option>
+        </select></label>
+        <label className="modal-field"><span>Monto</span><input inputMode="decimal" value={value} onChange={event => setValue(event.target.value)} disabled={entrySaving} /></label>
+        <label className="modal-field"><span>Origen</span><select value={platformOrigin} onChange={event => setPlatformOrigin(event.target.value)} disabled={entrySaving}>
+          <option value="">Sin clasificar</option>
+          <option value="1">Ganamos</option>
+          <option value="2">MultiPanel</option>
+        </select></label>
+        <label className="modal-field"><span>Nota</span><input value={entryNotes} onChange={event => setEntryNotes(event.target.value)} placeholder="Nota del bono" disabled={entrySaving} /></label>
+        <div className="modal-actions">
+          <button className="ghost-button" type="button" onClick={() => setEntryOpen(false)} disabled={entrySaving}>Cancelar</button>
+          <button className="close-button" type="button" onClick={saveManualEntry} disabled={entrySaving}>{entrySaving ? 'Guardando...' : 'Guardar'} <Check size={15} /></button>
+        </div>
+      </section>
+    </div></PagePortal>}
   </section>
 }
 
@@ -5545,7 +5600,7 @@ function TransferMovementsCard({ shift, boxes, activeTurns, activeTurnAccountLin
       })}
       {!rows.length && <EmptyInline text="Sin movimientos todavía." />}
     </div>
-    {historyOpen && <div className="modal-backdrop operation-history-backdrop" onClick={() => setHistoryOpen(false)}>
+    {historyOpen && <PagePortal><div className="modal-backdrop operation-history-backdrop" onClick={() => setHistoryOpen(false)}>
       <section className="bonus-history-modal operation-history-modal transfer-history-modal history-view-dialog" role="dialog" aria-modal="true" aria-label="Todos los movimientos" onClick={event => event.stopPropagation()}>
         <header>
           <div><h2><Eye size={16} /> Todos los movimientos</h2><span>{rows.length} registros</span></div>
@@ -5557,7 +5612,7 @@ function TransferMovementsCard({ shift, boxes, activeTurns, activeTurnAccountLin
         </div>
         <footer><button className="close-button" type="button" onClick={() => setHistoryOpen(false)}>Listo <Check size={15} /></button></footer>
       </section>
-    </div>}
+    </div></PagePortal>}
   </section>
 }
 
@@ -5642,7 +5697,7 @@ function ChipControlCard({ chips, onSaved, onChipFinalSaved, setToast }) {
       })}</div>
     </> : <EmptyInline text="No hay fichas configuradas para este turno." />}
     {Boolean(chips.length) && <footer className="operation-total chip-control-total">Total saldo <strong className={totalBalance > 0 ? 'positive' : totalBalance < 0 ? 'negative' : ''}>{money.format(totalBalance)}</strong></footer>}
-    {loadModalOpen && <div className="modal-backdrop chip-load-backdrop" onClick={() => !savingLoad && setLoadModalOpen(false)}>
+    {loadModalOpen && <PagePortal><div className="modal-backdrop chip-load-backdrop" onClick={() => !savingLoad && setLoadModalOpen(false)}>
       <section className="modal chip-load-modal" role="dialog" aria-modal="true" aria-labelledby="chip-load-title" onClick={event => event.stopPropagation()}>
         <button className="modal-close" type="button" title="Cerrar" aria-label="Cerrar" onClick={() => setLoadModalOpen(false)} disabled={savingLoad}><X size={17} /></button>
         <h2 id="chip-load-title"><Boxes size={19} /> Carga de fichas</h2>
@@ -5658,7 +5713,7 @@ function ChipControlCard({ chips, onSaved, onChipFinalSaved, setToast }) {
           </div>
         </form>
       </section>
-    </div>}
+    </div></PagePortal>}
   </section>
 }
 
@@ -5674,7 +5729,7 @@ function LegacyBonusList({ shiftId, rows, onSaved, setToast }) {
     setSaving(true)
     try { await createBonusLine(shiftId, { value, recovered, notes, platformOrigin }); setOpen(false); setValue(''); setNotes(''); setRecovered(false); setPlatformOrigin(''); setToast('Bono guardado'); onSaved() } catch (error) { setToast(error.message || 'No se pudo guardar el bono') } finally { setSaving(false) }
   }
-  return <section className="panel movement-card bonus-list"><PanelTitle icon={Gift} title="Bonos" meta={`${rows.filter(row => !row.recuperado).length} otorgados · ${rows.filter(row => row.recuperado).length} recuperados`} action={<button className="icon-button" title="Agregar bono" onClick={() => setOpen(true)}><Plus size={15} /></button>} /><div className="entry-form"><input placeholder="$ Insertar bono otorgado" value={value} onChange={(event) => setValue(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') save() }} /><button className="send-button" title="Agregar bono" onClick={save}><ArrowLeftRight size={14} /></button></div><small className="section-kicker">Últimos bonos</small>{rows.slice(0, 8).map(row => <div className="movement-row" key={row.id}><span className={row.recuperado ? 'success' : 'warning'}>{row.recuperado ? 'Recuperado' : 'Otorgado'}</span><time>{new Date(row.fecha_hora_creacion).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</time><b>{money.format(row.valor)}</b></div>)}{!rows.length && <EmptyInline text="No hay bonos registrados." />}{open && <div className="modal-backdrop" onClick={() => !saving && setOpen(false)}><div className="modal bonus-entry-modal" onClick={(event) => event.stopPropagation()}><button className="modal-close" title="Cerrar" onClick={() => setOpen(false)}><X size={18} /></button><div className="modal-icon"><Gift size={20} /></div><h2>Agregar bono</h2><p>Elegí el tipo, indicá el monto y confirmá.</p><label className="modal-field"><span>Tipo</span><select value={recovered ? 'recuperado' : 'otorgado'} onChange={(event) => setRecovered(event.target.value === 'recuperado')}><option value="otorgado">Otorgado</option><option value="recuperado">Recuperado</option></select></label><label className="modal-field"><span>Monto</span><AmountInput value={value} onChange={setValue} /></label><label className="modal-field"><span>Origen</span><select value={platformOrigin} onChange={event => setPlatformOrigin(event.target.value)}><option value="">Sin clasificar</option><option value="1">Ganamos</option><option value="2">MultiPanel</option></select></label><label className="modal-field"><span>Nota</span><input value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Nota del bono" /></label><div className="modal-actions"><button className="ghost-button" onClick={() => setOpen(false)}>Cancelar</button><button className="close-button" onClick={save} disabled={saving}>{saving ? 'Guardando...' : 'Guardar'} <Check size={15} /></button></div></div></div>}</section>
+  return <section className="panel movement-card bonus-list"><PanelTitle icon={Gift} title="Bonos" meta={`${rows.filter(row => !row.recuperado).length} otorgados · ${rows.filter(row => row.recuperado).length} recuperados`} action={<button className="icon-button" title="Agregar bono" onClick={() => setOpen(true)}><Plus size={15} /></button>} /><div className="entry-form"><input placeholder="$ Insertar bono otorgado" value={value} onChange={(event) => setValue(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') save() }} /><button className="send-button" title="Agregar bono" onClick={save}><ArrowLeftRight size={14} /></button></div><small className="section-kicker">Últimos bonos</small>{rows.slice(0, 8).map(row => <div className="movement-row" key={row.id}><span className={row.recuperado ? 'success' : 'warning'}>{row.recuperado ? 'Recuperado' : 'Otorgado'}</span><time>{new Date(row.fecha_hora_creacion).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</time><b>{money.format(row.valor)}</b></div>)}{!rows.length && <EmptyInline text="No hay bonos registrados." />}{open && <PagePortal><div className="modal-backdrop" onClick={() => !saving && setOpen(false)}><div className="modal bonus-entry-modal" onClick={(event) => event.stopPropagation()}><button className="modal-close" title="Cerrar" onClick={() => setOpen(false)}><X size={18} /></button><div className="modal-icon"><Gift size={20} /></div><h2>Agregar bono</h2><p>Elegí el tipo, indicá el monto y confirmá.</p><label className="modal-field"><span>Tipo</span><select value={recovered ? 'recuperado' : 'otorgado'} onChange={(event) => setRecovered(event.target.value === 'recuperado')}><option value="otorgado">Otorgado</option><option value="recuperado">Recuperado</option></select></label><label className="modal-field"><span>Monto</span><AmountInput value={value} onChange={setValue} /></label><label className="modal-field"><span>Origen</span><select value={platformOrigin} onChange={event => setPlatformOrigin(event.target.value)}><option value="">Sin clasificar</option><option value="1">Ganamos</option><option value="2">MultiPanel</option></select></label><label className="modal-field"><span>Nota</span><input value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Nota del bono" /></label><div className="modal-actions"><button className="ghost-button" onClick={() => setOpen(false)}>Cancelar</button><button className="close-button" onClick={save} disabled={saving}>{saving ? 'Guardando...' : 'Guardar'} <Check size={15} /></button></div></div></div></PagePortal>}</section>
 }
 function EmptyInline({ text }) { return <p className="empty-inline">{text}</p> }
 function PanelTitle({ icon: Icon, title, meta, action }) { return <div className="panel-title"><div><Icon size={16} /><h2>{title}</h2>{meta && <small>{meta}</small>}</div>{action && <span className="panel-action">{action}</span>}</div> }
