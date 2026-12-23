@@ -3367,7 +3367,6 @@ function BonusList({ shiftId, shift, rows, platforms, colors, onSaved, onCreated
           <BonusOriginIndicator bonus={bonus} platforms={platforms} colors={colors} />
           <time>{new Date(bonus.fecha_hora_creacion).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</time>
           <span aria-hidden="true">-</span>
-          <BonusLoadLabel bonus={bonus} className="bonus-recent-load" />
           <input
             aria-label={`Monto de bono ${bonusTypeLabels[bonusTypeOf(bonus)]}`}
             defaultValue={moneyWithCents.format(bonus.valor)}
@@ -5032,7 +5031,6 @@ function BonusOperationCard({ shiftId, shift, rows, platforms, colors, onSaved, 
         <span>{bonusTypeLabels[bonusTypeOf(row)]}{row.pending && <small className="bonus-pending-status"> · Guardando…</small>}</span>
         <BonusOriginIndicator bonus={row} platforms={platforms} colors={colors} />
         <time>{new Date(row.fecha_hora_creacion).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</time>
-        <BonusLoadLabel bonus={row} className="operation-bonus-load" />
         <b className="operation-bonus-amount"><input
           aria-label={`Monto de bono ${bonusTypeLabels[bonusTypeOf(row)]}`}
           defaultValue={moneyWithCents.format(row.valor)}
