@@ -981,7 +981,7 @@ function bonusPlatformOrigin(value) {
 function bonusLoadAmount(value) {
   if (value == null || value === '') return null
   const amount = Number(value)
-  if (!Number.isFinite(amount) || amount <= 0) {
+  if (!Number.isFinite(amount)) {
     throw new Error('El monto de la carga del bono no es válido')
   }
   return roundAmountToCents(amount)

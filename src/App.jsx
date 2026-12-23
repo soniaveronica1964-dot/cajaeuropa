@@ -3231,8 +3231,8 @@ function BonusOriginIndicator({ bonus, platforms, colors }) {
 
 function BonusLoadLabel({ bonus, className = '' }) {
   const loadValue = Number(bonus.monto_carga)
-  if (!Number.isFinite(loadValue) || loadValue <= 0) return null
-  return <small className={className}>Carga {moneyWithCents.format(loadValue)}</small>
+  if (!Number.isFinite(loadValue) || loadValue === 0) return null
+  return <small className={className}>{loadValue < 0 ? 'Retiro' : 'Carga'} {moneyWithCents.format(loadValue)}</small>
 }
 
 function bonusNetTotal(rows) {
@@ -4230,7 +4230,7 @@ function AccountMatrix({ accounts, holders, wallets, logisticsRows, boxes, activ
                 <input type="checkbox" aria-label={`Retiros ${wallet}, ${holder}`} checked={Boolean(flags.retiros)} onChange={(event) => saveFlag(account, 'retiros', event.target.checked)} />
               </label>}
             </div>}
-            {isCrossBoxAccount && activeOwnerBoxes.length > 1 && <button
+            {isCrossBoxAccount && activeOwnerBoxes.length > 0 && <button
               type="button"
               className="matrix-shared-owner-control"
               aria-label={`Cambiar caja del saldo ${accountLabel} de ${wallet}, ${holder}`}
