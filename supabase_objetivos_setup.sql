@@ -690,24 +690,51 @@ BEGIN
       INSERT INTO public.objetivo_turnos (objetivo_id, caja_id, tipo_turno_id, porcentaje)
       SELECT new_instance_id, caja_id, tipo_turno_id, porcentaje
       FROM public.objetivo_turnos_serie WHERE serie_id = series.id;
-      WITH period_days AS (
-        SELECT day_index,
-          COALESCE(
-            (SELECT porcentaje FROM public.objetivo_dias_serie
-             WHERE serie_id = series.id AND dia_indice = day_index),
-            (SELECT porcentaje FROM public.objetivo_dias_serie
-             WHERE serie_id = series.id ORDER BY dia_indice DESC LIMIT 1)
-          ) AS weight
+      WITH source_weights AS (
+        SELECT day_weight.dia_indice, day_weight.porcentaje,
+          EXTRACT(ISODOW FROM series.fecha_inicio + day_weight.dia_indice)::INTEGER AS weekday,
+          ((EXTRACT(DAY FROM series.fecha_inicio + day_weight.dia_indice)::INTEGER - 1) / 7 + 1) AS weekday_occurrence
+        FROM public.objetivo_dias_serie day_weight
+        WHERE day_weight.serie_id = series.id
+      ),
+      period_days AS (
+        SELECT generated.day_index, next_start + generated.day_index AS target_date
         FROM generate_series(0, next_end - next_start) AS generated(day_index)
       ),
+      mapped_days AS (
+        SELECT period_days.day_index,
+          COALESCE(
+            (
+              SELECT source.porcentaje
+              FROM source_weights source
+              WHERE source.weekday = EXTRACT(ISODOW FROM period_days.target_date)::INTEGER
+              ORDER BY
+                CASE WHEN source.weekday_occurrence =
+                  ((EXTRACT(DAY FROM period_days.target_date)::INTEGER - 1) / 7 + 1)
+                  THEN 0 ELSE 1 END,
+                ABS(source.weekday_occurrence -
+                  ((EXTRACT(DAY FROM period_days.target_date)::INTEGER - 1) / 7 + 1)),
+                source.weekday_occurrence DESC,
+                source.dia_indice
+              LIMIT 1
+            ),
+            (
+              SELECT source.porcentaje
+              FROM source_weights source
+              ORDER BY ABS(source.dia_indice - period_days.day_index), source.dia_indice DESC
+              LIMIT 1
+            )
+          ) AS weight
+        FROM period_days
+      ),
       total_weight AS (
-        SELECT SUM(weight) AS total FROM period_days
+        SELECT SUM(weight) AS total FROM mapped_days
       )
       INSERT INTO public.objetivo_dias (objetivo_id, fecha, porcentaje)
-      SELECT new_instance_id, next_start + period_days.day_index,
-        period_days.weight * 100 / total_weight.total
-      FROM period_days CROSS JOIN total_weight
-      WHERE period_days.weight IS NOT NULL AND total_weight.total > 0;
+      SELECT new_instance_id, next_start + mapped_days.day_index,
+        mapped_days.weight * 100 / total_weight.total
+      FROM mapped_days CROSS JOIN total_weight
+      WHERE mapped_days.weight IS NOT NULL AND total_weight.total > 0;
 
       generated_count := generated_count + 1;
     END LOOP;

@@ -890,7 +890,7 @@ export function ObjectiveSettings({ configuration, boxes, shiftTypes, defaultBox
 
           <fieldset className="objective-fieldset objective-daily-fieldset">
             <legend>Distribución diaria</legend>
-            <p>Los porcentajes se normalizan al guardar. Los ciclos futuros reutilizan el peso del mismo número de día dentro del período.</p>
+            <p>Los porcentajes se normalizan al guardar. Los ciclos futuros reutilizan el peso del mismo día de semana y su posición en el mes; por ejemplo, el primer jueves.</p>
             <div className="objective-calendar">
               {calendarMonths.map(month => <section className="objective-calendar-month" key={month.key}>
                 <h5>{month.label}</h5>
