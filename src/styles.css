@@ -1356,12 +1356,8 @@ input[type="time"] { color-scheme: dark; }
 }
 .task-kind-toggles {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 5px;
-}
-.task-kind-toggles > .task-kind-toggle:first-child,
-.task-kind-toggles > .task-salary-toggle:last-child {
-  grid-column: 1 / -1;
 }
 .task-edit-form > .task-kind-toggles {
   grid-column: 1 / -1;
@@ -1376,6 +1372,19 @@ input[type="time"] { color-scheme: dark; }
   color: var(--muted);
   font-size: 9px;
   cursor: default;
+}
+.task-kind-toggles > .task-kind-toggle {
+  flex-direction: row;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px 5px;
+}
+.task-kind-toggles > .task-kind-toggle > .task-kind-label {
+  overflow: hidden;
+  font-size: 8px;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .task-kind-toggle > .task-kind-label::after { content: none; }
 .task-add-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
