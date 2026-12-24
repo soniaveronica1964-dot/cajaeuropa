@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Check, ChevronDown, ChevronRight, Pencil, Plus, Target, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, Pencil, Plus, Target, Trash2 } from 'lucide-react'
 import {
   archiveObjectiveSeries,
   archiveObjectiveType,
   loadObjectiveProgress,
+  reorderObjectiveSeries,
   saveObjectiveSeries,
   saveObjectiveType,
 } from './lib/data'
@@ -256,12 +257,15 @@ export function ObjectiveStrip({ open, onToggle, configuration, shift, boxId, sh
   }, [])
   const activeInstances = useMemo(() => {
     const today = todayKey()
-    const activeSeries = new Set((configuration?.series || []).filter(series => series.activa).map(series => String(series.id)))
+    const orderedSeries = (configuration?.series || [])
+      .filter(series => series.activa)
+      .sort((left, right) => Number(left.orden || 0) - Number(right.orden || 0) || Number(left.id) - Number(right.id))
+    const seriesOrder = new Map(orderedSeries.map((series, index) => [String(series.id), index]))
     return (configuration?.instances || []).filter(instance =>
-      activeSeries.has(String(instance.serie_id))
+      seriesOrder.has(String(instance.serie_id))
       && instance.fecha_inicio <= today
       && instance.fecha_fin >= today,
-    )
+    ).sort((left, right) => seriesOrder.get(String(left.serie_id)) - seriesOrder.get(String(right.serie_id)))
   }, [configuration, clockTick])
   const activeInstanceIds = activeInstances.map(instance => String(instance.id)).join(',')
 
@@ -515,6 +519,12 @@ export function ObjectiveSettings({ configuration, boxes, shiftTypes, defaultBox
   const activeTypes = (configuration?.types || []).filter(type => type.activo)
   const activeTypesForBoxes = shiftTypes.filter(type => !seriesDraft.allocations.length || seriesDraft.allocations.some(row => row.caja_id === '' || String(row.caja_id) === String(type.caja_id)))
   const selectedBoxIds = [...new Set(seriesDraft.allocations.map(row => row.caja_id).filter(Boolean))]
+  const orderedSeries = [...(configuration?.series || [])].sort((left, right) =>
+    Number(right.activa) - Number(left.activa)
+      || Number(left.orden || 0) - Number(right.orden || 0)
+      || Number(left.id) - Number(right.id),
+  )
+  const activeSeries = orderedSeries.filter(series => series.activa)
 
   useEffect(() => {
     if (!seriesDraft.id && !seriesDraft.typeId && activeTypes.length) {
@@ -693,6 +703,24 @@ export function ObjectiveSettings({ configuration, boxes, shiftTypes, defaultBox
     }
   }
 
+  const moveSeries = async (series, offset) => {
+    const currentIndex = activeSeries.findIndex(item => String(item.id) === String(series.id))
+    const targetIndex = currentIndex + offset
+    if (currentIndex < 0 || targetIndex < 0 || targetIndex >= activeSeries.length) return
+    const reordered = [...activeSeries]
+    const [moved] = reordered.splice(currentIndex, 1)
+    reordered.splice(targetIndex, 0, moved)
+    setSaving(true)
+    try {
+      await reorderObjectiveSeries(reordered.map(item => item.id))
+      await onSaved()
+    } catch (error) {
+      setToast(error.message || 'No se pudieron reordenar los objetivos')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const archiveType = async type => {
     if (!window.confirm(`¿Desactivar el tipo "${type.nombre}"? Los objetivos existentes conservarán su historial.`)) return
     setTypeSaving(true)
@@ -753,12 +781,15 @@ export function ObjectiveSettings({ configuration, boxes, shiftTypes, defaultBox
         setSeriesFormOpen(value => !value)
       }}><Plus size={14} /> Nuevo objetivo</button></div>
       <p className="objective-help">Las series generan períodos recurrentes; al archivarlas, los períodos históricos siguen disponibles y sus resultados se recalculan desde los bonos.</p>
-      {(configuration?.series || []).map(series => {
+      {orderedSeries.map(series => {
         const type = series.tipos_objetivo || configuration.types.find(item => String(item.id) === String(series.tipo_objetivo_id))
         const periods = (configuration.instances || []).filter(instance => String(instance.serie_id) === String(series.id))
+        const activeIndex = activeSeries.findIndex(item => String(item.id) === String(series.id))
         return <div className={`objective-series-row${series.activa ? '' : ' is-archived'}`} key={series.id}>
           <div><strong>{series.nombre}</strong><small>{type?.nombre || 'Tipo'} · {series.fecha_inicio} — {series.fecha_fin} · {periods.length} período(s)</small></div>
           <div className="objective-series-actions">
+            {series.activa && <button type="button" className="icon-button" title={`Subir ${series.nombre}`} aria-label={`Subir ${series.nombre}`} onClick={() => moveSeries(series, -1)} disabled={saving || activeIndex === 0}><ArrowUp size={14} /></button>}
+            {series.activa && <button type="button" className="icon-button" title={`Bajar ${series.nombre}`} aria-label={`Bajar ${series.nombre}`} onClick={() => moveSeries(series, 1)} disabled={saving || activeIndex === activeSeries.length - 1}><ArrowDown size={14} /></button>}
             {series.activa && <button type="button" className="icon-button" title={`Editar ${series.nombre}`} onClick={() => editSeries(series)}><Pencil size={14} /></button>}
             {series.activa && <button type="button" className="delete-button" title={`Archivar ${series.nombre}`} onClick={() => archiveSeries(series)} disabled={saving}><Trash2 size={14} /></button>}
             {!series.activa && <small>Archivado</small>}

@@ -50,7 +50,7 @@ async function queryAll(table, columns, configure = () => {}) {
 export async function loadObjectiveConfiguration() {
   const [types, series, allocations, turns, days, instances, instanceAllocations, instanceTurns, instanceDays] = await Promise.all([
     queryAll('tipos_objetivo', 'id, nombre, metrica, es_maximo, color_cumplido, color_exceso, activo, creado_en', request => request.order('id', { ascending: true })),
-    queryAll('objetivo_series', 'id, nombre, tipo_objetivo_id, objetivo, fecha_inicio, fecha_fin, zona_horaria, incluir_bono, recurrencia, recurrencia_dias, padre_id, hijo_aporta_padre, activa, tipos_objetivo(id, nombre, metrica, es_maximo, color_cumplido, color_exceso)', request => request.order('id', { ascending: true })),
+    queryAll('objetivo_series', 'id, nombre, orden, tipo_objetivo_id, objetivo, fecha_inicio, fecha_fin, zona_horaria, incluir_bono, recurrencia, recurrencia_dias, padre_id, hijo_aporta_padre, activa, tipos_objetivo(id, nombre, metrica, es_maximo, color_cumplido, color_exceso)', request => request.order('orden', { ascending: true }).order('id', { ascending: true })),
     queryAll('objetivo_asignaciones_serie', 'id, serie_id, caja_id, plataforma_origen, porcentaje', request => request.order('id', { ascending: true })),
     queryAll('objetivo_turnos_serie', 'id, serie_id, caja_id, tipo_turno_id, porcentaje', request => request.order('id', { ascending: true })),
     queryAll('objetivo_dias_serie', 'id, serie_id, dia_indice, porcentaje', request => request.order('dia_indice', { ascending: true })),
@@ -98,6 +98,14 @@ export async function saveObjectiveSeries({ id, config, allocations, turns, days
   })
   if (error) throw error
   return data
+}
+
+export async function reorderObjectiveSeries(seriesIds) {
+  requireSupabase()
+  const { error } = await supabase.rpc('reorder_objective_series', {
+    p_series_ids: seriesIds,
+  })
+  if (error) throw error
 }
 
 export async function archiveObjectiveSeries(id) {

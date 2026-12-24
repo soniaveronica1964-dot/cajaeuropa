@@ -22,6 +22,7 @@ WHERE NOT EXISTS (SELECT 1 FROM public.tipos_objetivo WHERE metrica = 'depositos
 CREATE TABLE IF NOT EXISTS public.objetivo_series (
   id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   nombre VARCHAR(150) NOT NULL,
+  orden INTEGER,
   tipo_objetivo_id BIGINT NOT NULL REFERENCES public.tipos_objetivo(id) ON DELETE RESTRICT,
   objetivo NUMERIC(14,2) NOT NULL CHECK (objetivo > 0),
   fecha_inicio DATE NOT NULL,
@@ -38,6 +39,23 @@ CREATE TABLE IF NOT EXISTS public.objetivo_series (
   CHECK (fecha_fin >= fecha_inicio),
   CHECK (recurrencia <> 'dias' OR recurrencia_dias > 0)
 );
+
+ALTER TABLE public.objetivo_series
+  ADD COLUMN IF NOT EXISTS orden INTEGER;
+
+WITH series_sin_orden AS (
+  SELECT id, ROW_NUMBER() OVER (ORDER BY id) - 1 AS posicion
+  FROM public.objetivo_series
+  WHERE orden IS NULL
+)
+UPDATE public.objetivo_series serie
+SET orden = series_sin_orden.posicion
+FROM series_sin_orden
+WHERE serie.id = series_sin_orden.id;
+
+ALTER TABLE public.objetivo_series
+  ALTER COLUMN orden SET DEFAULT 0,
+  ALTER COLUMN orden SET NOT NULL;
 
 ALTER TABLE public.objetivos
   ADD COLUMN IF NOT EXISTS serie_id BIGINT REFERENCES public.objetivo_series(id) ON DELETE CASCADE,
@@ -206,10 +224,11 @@ BEGIN
 
   IF p_series_id IS NULL THEN
     INSERT INTO public.objetivo_series (
-      nombre, tipo_objetivo_id, objetivo, fecha_inicio, fecha_fin, zona_horaria,
+      nombre, orden, tipo_objetivo_id, objetivo, fecha_inicio, fecha_fin, zona_horaria,
       incluir_bono, recurrencia, recurrencia_dias, padre_id, hijo_aporta_padre, activa
     ) VALUES (
       trim(p_config->>'nombre'),
+      COALESCE((SELECT MAX(orden) + 1 FROM public.objetivo_series), 0),
       (p_config->>'tipo_objetivo_id')::BIGINT,
       (p_config->>'objetivo')::NUMERIC,
       (p_config->>'fecha_inicio')::DATE,
@@ -444,6 +463,41 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public.reorder_objective_series(p_series_ids BIGINT[])
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $$
+DECLARE
+  active_count INTEGER;
+BEGIN
+  IF p_series_ids IS NULL THEN
+    RAISE EXCEPTION 'La lista de objetivos es obligatoria';
+  END IF;
+
+  SELECT COUNT(*) INTO active_count
+  FROM public.objetivo_series
+  WHERE activa;
+
+  IF cardinality(p_series_ids) <> active_count
+    OR (SELECT COUNT(DISTINCT id) FROM unnest(p_series_ids) AS ids(id)) <> active_count
+    OR EXISTS (
+      SELECT 1
+      FROM unnest(p_series_ids) AS requested(id)
+      LEFT JOIN public.objetivo_series serie ON serie.id = requested.id AND serie.activa
+      WHERE serie.id IS NULL
+    ) THEN
+    RAISE EXCEPTION 'La lista debe contener una vez cada objetivo activo';
+  END IF;
+
+  UPDATE public.objetivo_series serie
+  SET orden = ordered.posicion
+  FROM unnest(p_series_ids) WITH ORDINALITY AS ordered(id, posicion)
+  WHERE serie.id = ordered.id;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.objective_progress(p_objetivo_id BIGINT)
 RETURNS TABLE (
   fecha DATE,
@@ -664,6 +718,8 @@ END;
 $$;
 
 GRANT EXECUTE ON FUNCTION public.save_objective_series(BIGINT, JSONB, JSONB, JSONB, JSONB)
+  TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.reorder_objective_series(BIGINT[])
   TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.objective_progress(BIGINT)
   TO anon, authenticated;
