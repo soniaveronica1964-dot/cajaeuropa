@@ -1818,6 +1818,8 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, secti
       if (!dashboard) return []
       const pageTop = document.querySelector('.app-shell')
       const mobile = window.matchMedia('(max-width: 700px)').matches
+      const goalStrip = pageTop?.querySelector('.goal-strip')
+      const summaryBar = pageTop?.querySelector('.summary-bar')
       const topPanels = dashboard.querySelector('.top-panels')
       const accountPanel = dashboard.querySelector('.account-panel')
       const holderRows = mobile
@@ -1836,6 +1838,8 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, secti
         ? topPanelCards
         : [topPanels]
       const targets = [
+        goalStrip,
+        summaryBar,
         ...topPanelTargets,
         ...(mobile ? holderRows : [accountPanel]),
         ...secondaryPanels,
