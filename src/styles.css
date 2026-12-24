@@ -1694,6 +1694,8 @@ input[type="time"] { color-scheme: dark; }
   font: 14px 'DM Mono', monospace;
   letter-spacing: 3px;
   text-align: center;
+  -webkit-text-security: disc;
+  text-security: disc;
 }
 
 .salary-pin-form input:focus { border-color: var(--accent); }

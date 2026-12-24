@@ -2453,11 +2453,14 @@ function SalaryAccountsPanel({ rows, onSaved, setToast }) {
         <label htmlFor="salary-panel-pin">Ingresá el PIN para ver esta información</label>
         <input
           id="salary-panel-pin"
-          type="password"
+          type="text"
+          name="salary-access-pin"
           inputMode="numeric"
           pattern="[0-9]*"
           maxLength={6}
           autoComplete="off"
+          data-lpignore="true"
+          data-1p-ignore
           value={pin}
           onChange={event => {
             setPin(event.target.value.replace(/\D/g, '').slice(0, 6))
