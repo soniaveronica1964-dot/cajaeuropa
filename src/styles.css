@@ -1090,15 +1090,30 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 .objective-progress-marker {
   position: absolute;
-  top: -3px;
-  bottom: -3px;
+  top: -10px;
+  bottom: -10px;
   z-index: 1;
+  width: 24px;
+  border-radius: 999px;
+  outline: 0;
+  background: transparent;
+  transform: translateX(-50%);
+  cursor: help;
+}
+.objective-progress-marker::before {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  left: 50%;
   width: 2px;
   border-radius: 2px;
-  outline: 0;
   background: #fff;
   box-shadow: 0 0 4px #fff, 0 0 8px var(--accent);
-  cursor: help;
+  content: '';
+  transform: translateX(-50%);
+}
+.objective-progress-marker:focus-visible {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 .objective-progress-tooltip {
   position: absolute;
@@ -1120,13 +1135,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   pointer-events: none;
 }
 .objective-progress-marker.is-edge-start .objective-progress-tooltip {
-  left: 0;
+  left: 50%;
   transform: translate(0, 3px);
 }
 .objective-progress-marker.is-edge-end .objective-progress-tooltip {
-  right: 0;
-  left: auto;
-  transform: translate(0, 3px);
+  left: 50%;
+  transform: translate(-100%, 3px);
 }
 .objective-progress-marker:hover .objective-progress-tooltip,
 .objective-progress-marker:focus-visible .objective-progress-tooltip {
@@ -1139,6 +1153,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .objective-progress-marker.is-edge-end:hover .objective-progress-tooltip,
 .objective-progress-marker.is-edge-end:focus-visible .objective-progress-tooltip {
   transform: translate(0, 0);
+}
+.objective-progress-marker.is-edge-end:hover .objective-progress-tooltip,
+.objective-progress-marker.is-edge-end:focus-visible .objective-progress-tooltip {
+  transform: translate(-100%, 0);
 }
 .objective-progress-row > small {
   color: var(--muted);
