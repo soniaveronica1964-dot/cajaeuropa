@@ -1011,6 +1011,193 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   width: 12px;
   height: 12px;
 }
+.objective-strip-details {
+  display: grid;
+  gap: 12px;
+  padding-top: 10px;
+}
+.objective-strip-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 74%, transparent);
+}
+.objective-strip-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+.objective-strip-title svg { color: var(--accent); flex: 0 0 auto; }
+.objective-strip-title strong { font-size: 12px; }
+.objective-strip-title span {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 10px;
+}
+.objective-strip-subrows {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.objective-progress-row { min-width: 0; display: grid; gap: 5px; }
+.objective-progress-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.objective-progress-label strong { color: var(--text); font: 700 10px 'DM Mono', monospace; }
+.objective-progress-track {
+  position: relative;
+  height: 9px;
+  overflow: visible;
+  border-radius: 999px;
+  background: rgba(140, 160, 168, 0.2);
+}
+.objective-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--objective-progress-color);
+  box-shadow: 0 0 6px var(--objective-progress-color), 0 0 13px color-mix(in srgb, var(--objective-progress-color) 70%, transparent);
+  animation: objectiveGlow 1.8s ease-in-out infinite alternate;
+}
+.objective-progress-marker {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  z-index: 1;
+  width: 2px;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 4px #fff, 0 0 8px var(--accent);
+}
+.objective-progress-row > small {
+  color: var(--muted);
+  font: 9px 'DM Mono', monospace;
+}
+.objective-progress-row > small span { color: var(--muted); opacity: .6; }
+.objective-empty, .objective-error, .objective-help {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.objective-error { color: var(--red); }
+.objective-settings { display: grid; gap: 14px; }
+.objective-settings .config-card { padding: 16px; }
+.objective-type-list { display: grid; gap: 7px; }
+.objective-type-row, .objective-series-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.objective-type-row strong, .objective-series-row strong { color: var(--text); font-size: 11px; }
+.objective-type-row small, .objective-series-row small {
+  color: var(--muted);
+  font-size: 10px;
+}
+.objective-type-row > small { margin-left: auto; }
+.objective-type-swatch { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 8px currentColor; }
+.objective-series-row { justify-content: space-between; }
+.objective-series-row > div:first-child { display: grid; gap: 4px; }
+.objective-series-actions { display: flex; align-items: center; gap: 6px; }
+.objective-series-row.is-archived { opacity: .58; }
+.objective-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding-top: 14px;
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.objective-form h4 { grid-column: 1 / -1; margin: 0; color: var(--text); font-size: 13px; }
+.objective-form > label { display: grid; gap: 6px; color: var(--muted); font-size: 10px; }
+.objective-form input:not([type='checkbox']):not([type='color']), .objective-form select {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font: 11px 'DM Sans', sans-serif;
+}
+.objective-form input[type='color'] { width: 44px; height: 34px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.objective-form-grid { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.objective-form-grid > label { display: grid; gap: 6px; color: var(--muted); font-size: 10px; }
+.objective-form-grid input:not([type='checkbox']), .objective-form-grid select {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font: 11px 'DM Sans', sans-serif;
+}
+.objective-form-grid .objective-checkbox { display: flex; grid-template-columns: auto 1fr; align-items: center; }
+.objective-checkbox input { accent-color: var(--accent); }
+.objective-checkbox span { color: var(--text); }
+.objective-fieldset {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.objective-fieldset legend { padding: 0 5px; color: var(--text); font-size: 11px; font-weight: 700; }
+.objective-fieldset > p { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.45; }
+.objective-check-grid { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.objective-check-grid label { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-size: 10px; }
+.objective-check-grid input { accent-color: var(--accent); }
+.objective-allocation-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+.objective-allocation-grid label, .objective-day-grid label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 9px;
+}
+.objective-allocation-grid input, .objective-day-grid input {
+  width: 78px;
+  min-height: 30px;
+  padding: 5px;
+  text-align: right;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--text);
+  font: 10px 'DM Mono', monospace;
+}
+.objective-day-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 6px 12px;
+  max-height: 240px;
+  overflow: auto;
+  padding-right: 3px;
+}
+.objective-form-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
+@keyframes objectiveGlow {
+  from { filter: brightness(.92); }
+  to { filter: brightness(1.25); }
+}
 .summary-bar {
   display: grid;
   grid-template-columns: minmax(150px, 1.15fr) repeat(4, minmax(100px, 1fr)) minmax(150px, 1.3fr);
@@ -6177,9 +6364,11 @@ button:not(:disabled):not([aria-disabled='true']):active,
 .app-shell[data-animations-disabled='true'] .dashboard-main .panel,
 .app-shell[data-animations-disabled='true'] .summary-bar,
 .app-shell[data-animations-disabled='true'] .goal-strip,
+.app-shell[data-animations-disabled='true'] .objective-progress-fill,
 .app-shell[data-animations-disabled='true'] .dashboard-main .account-panel .matrix-row {
   scale: 1 !important;
   transition: none !important;
+  animation: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -6187,7 +6376,9 @@ button:not(:disabled):not([aria-disabled='true']):active,
   [role='button'],
   .dashboard-main .panel,
   .summary-bar,
-  .goal-strip {
+  .goal-strip,
+  .objective-progress-fill {
     transition: none;
+    animation: none;
   }
 }

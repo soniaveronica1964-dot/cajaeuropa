@@ -44,6 +44,14 @@ La aplicación funciona con datos demo sin configuración adicional. Para conect
 
 Caja escucha los cambios de bonos y fichas del turno abierto mediante Supabase Realtime y vuelve a consultar únicamente esos datos. Para habilitarlo en cada proyecto Supabase, ejecutá `supabase_realtime_sync.sql` desde SQL Editor. Las políticas RLS también deben permitir que el rol de la aplicación lea las tablas `bonos`, `fichas` y `lineas_bonos`; el script habilita la publicación Realtime, pero no cambia permisos.
 
+### Objetivos
+
+Para habilitar **Configuración → Objetivos**, el resumen de objetivos en la parte superior de Caja y **Estadísticas → Objetivos**, ejecutá `supabase_objetivos_setup.sql` desde SQL Editor en la base existente antes de desplegar esta versión. En una base nueva, ejecutalo después de `supabase_install.sql`. El script conserva las tablas antiguas de objetivos, instala los tipos, series, períodos, porcentajes y agregaciones; además programa en Supabase la creación horaria de los períodos recurrentes y recupera los ciclos faltantes.
+
+Los objetivos de bonos netos se calculan como otorgados/publicidad menos recuperados. Los objetivos de depósitos suman las cargas positivas y permiten incluir también el bono otorgado; los retiros no se cuentan y las recuperaciones no se restan de este objetivo. Las fechas se interpretan en `America/Argentina/Buenos_Aires`. La métrica se consulta desde `lineas_bonos`, y el alcance de plataforma usa Ganamos, MultiPanel y Sin clasificar. La pantalla de estadísticas conserva los períodos históricos y recalcula sus resultados desde los movimientos actuales; cuando se filtra por una caja o plataforma sin una distribución configurada, muestra que no hay una meta distribuida para comparar. Los subobjetivos solo se suman a sus padres cuando se habilita esa opción y ambos usan la misma métrica.
+
+La migración usa las políticas públicas temporales del modelo actual (`anon`/`authenticated`), igual que otras áreas de la aplicación; no es adecuada como control de acceso para una instancia con datos sensibles sin migrar las políticas RLS.
+
 ### Instalación de Supabase desde cero
 
 En un proyecto Supabase nuevo, ejecutá `supabase_install.sql` completo desde `Supabase → SQL Editor`. El archivo instala el esquema, las funciones, triggers, políticas RLS y el catálogo de colores base que están versionados en este repositorio. Ejecutalo solo una vez y únicamente en una base nueva: no lo ejecutes sobre Caja Europa ni sobre otra base que ya tenga tablas.
@@ -70,5 +78,5 @@ La interfaz también permite cambiar de caja desde el selector desplegable, edit
 
 La integración inicial consulta el turno abierto desde `turnos`; el resto de las operaciones se puede migrar progresivamente a consultas y funciones RPC sobre el modelo relacional existente.
 
-El panel operativo consulta ahora las cuentas, publicidad, bonos, propinas, gastos, fichas, logística, tareas, usuarios y objetivos asociados al turno abierto. Si una tabla no tiene registros, la interfaz muestra un estado vacío. La matriz de cuentas, el redondeo y los contadores de publicidad guardan sus cambios en Supabase; las acciones de alta de movimientos y catálogos siguen pendientes de completar.
+El panel operativo consulta las cuentas, publicidad, bonos, propinas, gastos, fichas, logística, tareas y usuarios del turno abierto. Los objetivos se configuran en su apartado propio y su avance se calcula desde los bonos del período activo.
 # cajaeuropa

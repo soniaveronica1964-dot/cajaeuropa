@@ -47,6 +47,72 @@ async function queryAll(table, columns, configure = () => {}) {
   }
 }
 
+export async function loadObjectiveConfiguration() {
+  const [types, series, allocations, turns, days, instances, instanceAllocations, instanceTurns, instanceDays] = await Promise.all([
+    queryAll('tipos_objetivo', 'id, nombre, metrica, es_maximo, color_cumplido, color_exceso, activo, creado_en', request => request.order('id', { ascending: true })),
+    queryAll('objetivo_series', 'id, nombre, tipo_objetivo_id, objetivo, fecha_inicio, fecha_fin, zona_horaria, incluir_bono, recurrencia, recurrencia_dias, padre_id, hijo_aporta_padre, activa, tipos_objetivo(id, nombre, metrica, es_maximo, color_cumplido, color_exceso)', request => request.order('id', { ascending: true })),
+    queryAll('objetivo_asignaciones_serie', 'id, serie_id, caja_id, plataforma_origen, porcentaje', request => request.order('id', { ascending: true })),
+    queryAll('objetivo_turnos_serie', 'id, serie_id, caja_id, tipo_turno_id, porcentaje', request => request.order('id', { ascending: true })),
+    queryAll('objetivo_dias_serie', 'id, serie_id, dia_indice, porcentaje', request => request.order('dia_indice', { ascending: true })),
+    queryAll('objetivos', 'id, serie_id, nombre, fecha_inicio, fecha_fin, objetivo_final, tipo_objetivo_id, incluir_bono, configuracion_snapshot', request => request.not('serie_id', 'is', null).order('fecha_inicio', { ascending: true })),
+    queryAll('objetivo_asignaciones', 'id, objetivo_id, caja_id, plataforma_origen, porcentaje', request => request.order('id', { ascending: true })),
+    queryAll('objetivo_turnos', 'id, objetivo_id, caja_id, tipo_turno_id, porcentaje', request => request.order('id', { ascending: true })),
+    queryAll('objetivo_dias', 'id, objetivo_id, fecha, porcentaje', request => request.order('fecha', { ascending: true })),
+  ])
+  return { types, series, allocations, turns, days, instances, instanceAllocations, instanceTurns, instanceDays }
+}
+
+export async function saveObjectiveType({ id, name, metric, isMaximum, successColor, excessColor }) {
+  requireSupabase()
+  const values = {
+    nombre: String(name || '').trim(),
+    metrica: metric,
+    es_maximo: Boolean(isMaximum),
+    color_cumplido: successColor,
+    color_exceso: excessColor,
+    activo: true,
+  }
+  if (!values.nombre) throw new Error('Ingresá un nombre para el tipo de objetivo')
+  const request = id == null
+    ? supabase.from('tipos_objetivo').insert(values)
+    : supabase.from('tipos_objetivo').update(values).eq('id', id)
+  const { data, error } = await request.select().single()
+  if (error) throw error
+  return data
+}
+
+export async function archiveObjectiveType(id) {
+  requireSupabase()
+  const { error } = await supabase.from('tipos_objetivo').update({ activo: false }).eq('id', id)
+  if (error) throw error
+}
+
+export async function saveObjectiveSeries({ id, config, allocations, turns, days }) {
+  requireSupabase()
+  const { data, error } = await supabase.rpc('save_objective_series', {
+    p_series_id: id ?? null,
+    p_config: config,
+    p_allocations: allocations,
+    p_turns: turns,
+    p_days: days,
+  })
+  if (error) throw error
+  return data
+}
+
+export async function archiveObjectiveSeries(id) {
+  requireSupabase()
+  const { error } = await supabase.from('objetivo_series').update({ activa: false }).eq('id', id)
+  if (error) throw error
+}
+
+export async function loadObjectiveProgress(objectiveId) {
+  requireSupabase()
+  const { data, error } = await supabase.rpc('objective_progress', { p_objetivo_id: objectiveId })
+  if (error) throw error
+  return data ?? []
+}
+
 function loadBonusLinesForShift(shiftId) {
   return query(
     'lineas_bonos',
@@ -92,13 +158,14 @@ export async function loadShiftHistory(boxId = null) {
 export async function loadCurrentShiftData(boxId = null, shiftId = null) {
   requireSupabase()
   const boxes = await query('cajas', 'id, nombre, color_id, imagen_mini, colores(nombre, hex)', request => request.order('id', { ascending: true }))
-  const [users, panels, userCategories, salaryHolders, salaryAccounts, salaryFranchiseDays] = await Promise.all([
+  const [users, panels, userCategories, salaryHolders, salaryAccounts, salaryFranchiseDays, objectiveConfiguration] = await Promise.all([
     query('usuarios', 'id, fecha_creacion, bloqueado, nombres_usuario(id, nombre), telefonos_usuario(id, numero), titulares_usuario(id, nombre), paneles_x_usuario(id, caja_id, panel_id, paneles(id, nombre, caja_id), cajas(id, nombre, colores(hex))), categorias_x_usuario(categoria_id, categorias_usuario(id, nombre, color_id, emote_tipo, colores(nombre, hex))), subplataformas_x_usuario(subplataforma_id, subplataformas(id, nombre, plataforma_id, plataformas(id, nombre, caja_id)))', request => request.order('fecha_creacion', { ascending: false })),
     query('paneles', 'id, nombre, caja_id', request => request.order('id', { ascending: true })),
     query('categorias_usuario', 'id, nombre, color_id, emote_tipo, colores(nombre, hex)', request => request.order('id', { ascending: true })),
     query('titulares_sueldo', 'id, nombre, orden_num, is_off', request => request.eq('is_off', false).order('orden_num', { ascending: true }).order('id', { ascending: true })),
     query('cuentas_sueldo', 'id, titular_sueldo_id, alias, cuil, patron, notas, meta, activa, modo_asignacion, caja_id, tipo_turno_id, titulares_sueldo(nombre, is_off)', request => request.order('id', { ascending: true })),
     query('cuentas_sueldo_franquero', 'id, cuenta_sueldo_id, dia_semana, es_franco, dia_turno_id', request => request.order('dia_semana', { ascending: true })),
+    loadObjectiveConfiguration(),
   ])
   for (const account of salaryAccounts) {
     account.dias_franquero = salaryFranchiseDays.filter(day => String(day.cuenta_sueldo_id) === String(account.id))
@@ -130,7 +197,7 @@ export async function loadCurrentShiftData(boxId = null, shiftId = null) {
       query('condiciones_bono', 'id, nombre, plataforma', request => request.order('id', { ascending: true })),
       query('tipos_estado', 'id, nombre, cantidad_porcentaje', request => request.order('id', { ascending: true })),
     ])
-    return { shift: null, boxes, accounts: [], activeTurnAccountLinks: [], sharedAccountBalances: {}, advertising: [], bonuses: [], tips: [], expenses: [], expenseTypes, logistics: [], users, panels, userCategories, salaryHolders, salaryAccounts, salaryAccountValues: [], tasks: [], previousTasks: [], goals: [], chips: [], holders, wallets, platforms, subplatforms, bonusConditions, bonusTypes, walletTypes, accountTypes, shiftTypes, shiftDays, colors, appConfig, activeTurns, taCharges: [], foundMoney: [], shiftNotes: null, movements: [] }
+    return { shift: null, boxes, accounts: [], activeTurnAccountLinks: [], sharedAccountBalances: {}, advertising: [], bonuses: [], tips: [], expenses: [], expenseTypes, logistics: [], users, panels, userCategories, salaryHolders, salaryAccounts, salaryAccountValues: [], tasks: [], previousTasks: [], goals: [], objectiveConfiguration, chips: [], holders, wallets, platforms, subplatforms, bonusConditions, bonusTypes, walletTypes, accountTypes, shiftTypes, shiftDays, colors, appConfig, activeTurns, taCharges: [], foundMoney: [], shiftNotes: null, movements: [] }
   }
 
   if (shift.abierto) {
@@ -381,7 +448,7 @@ export async function loadCurrentShiftData(boxId = null, shiftId = null) {
     colorHex: platformColorById.get(String(chip.plataforma_id)) || null,
   }))
 
-  return { shift, boxes, accounts: accountsForShift, activeTurnAccountLinks, sharedAccountBalances, advertising, bonuses, tips, expenses, expenseTypes, logistics: logisticsWithAccounts, users, panels, userCategories, salaryHolders, salaryAccounts, salaryAccountValues, tasks, previousTasks, goals, chips: chipsWithPlatformColors, holders, wallets, platforms, subplatforms, bonusConditions, bonusTypes, accountTypes, walletTypes, shiftTypes, shiftDays, colors, appConfig, activeTurns, taCharges, foundMoney, shiftNotes: shiftNotes[0] || null, movements }
+  return { shift, boxes, accounts: accountsForShift, activeTurnAccountLinks, sharedAccountBalances, advertising, bonuses, tips, expenses, expenseTypes, logistics: logisticsWithAccounts, users, panels, userCategories, salaryHolders, salaryAccounts, salaryAccountValues, tasks, previousTasks, goals, objectiveConfiguration, chips: chipsWithPlatformColors, holders, wallets, platforms, subplatforms, bonusConditions, bonusTypes, accountTypes, walletTypes, shiftTypes, shiftDays, colors, appConfig, activeTurns, taCharges, foundMoney, shiftNotes: shiftNotes[0] || null, movements }
 }
 
 export async function loadConfigurationData() {

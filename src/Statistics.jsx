@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { BarChart3, Gift, Coins, Copy } from 'lucide-react'
 import { loadStatistics } from './lib/data'
 import PlatformStatistics from './PlatformStatistics'
+import { ObjectiveStatistics } from './Objectives'
 import './statistics.css'
 
 const currency = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 2 })
@@ -292,21 +293,23 @@ function Statistics({ data }) {
   const grandTotal = summarize(rows)
 
   return <main className="statistics-page">
-    <section className="panel statistics-toolbar">
+    <section className={`panel statistics-toolbar${activeView === 'objectives' ? ' statistics-toolbar-objectives' : ''}`}>
       <div className="statistics-toolbar-heading">
         <h2><BarChart3 size={18} /> Estadísticas</h2>
-        <span>{activeView === 'operational' ? `${rows.length} turnos dentro del período` : 'Resumen demostrativo de actividad por plataforma'}</span>
+        <span>{activeView === 'operational' ? `${rows.length} turnos dentro del período` : activeView === 'platforms' ? 'Resumen demostrativo de actividad por plataforma' : 'Resultados históricos calculados desde los datos operativos'}</span>
         <div className="statistics-view-tabs" role="tablist" aria-label="Tipo de estadísticas">
           <button type="button" role="tab" aria-selected={activeView === 'operational'} className={activeView === 'operational' ? 'active' : ''} onClick={() => setActiveView('operational')}>Operativas</button>
           <button type="button" role="tab" aria-selected={activeView === 'platforms'} className={activeView === 'platforms' ? 'active' : ''} onClick={() => setActiveView('platforms')}>Plataformas</button>
+          <button type="button" role="tab" aria-selected={activeView === 'objectives'} className={activeView === 'objectives' ? 'active' : ''} onClick={() => setActiveView('objectives')}>Objetivos</button>
         </div>
       </div>
-      <div className="statistics-toolbar-controls">
+      {activeView !== 'objectives' && <div className="statistics-toolbar-controls">
         <div className="statistics-toolbar-selection"><div className="statistics-boxes"><strong>Cajas</strong>{boxes.map(box => <label key={box.id} style={{ color: accentForBox(box) }}><input type="checkbox" checked={selectedBoxIds.includes(box.id)} onChange={() => toggle(selectedBoxIds, setSelectedBoxIds, box.id)} />{box.nombre}</label>)}</div>{activeView === 'operational' && <label className="statistics-combined"><input type="checkbox" checked={combined} onChange={event => setCombined(event.target.checked)} /> Suma seleccionadas</label>}</div>
         <div className="statistics-toolbar-filters"><div className="statistics-dates"><label>Desde<input type="datetime-local" value={from} onChange={event => setFrom(event.target.value)} /></label><label>Hasta<input type="datetime-local" value={to} onChange={event => setTo(event.target.value)} /></label></div><div className="statistics-shortcuts">{[['today', 'Hoy'], ['yesterday', 'Ayer'], ['week', 'Semana actual'], ['month', 'Mes actual'], ['previous', 'Mes anterior']].map(([key, label]) => <button type="button" key={key} onClick={() => setShortcut(key)}>{label}</button>)}</div></div>
-      </div>
+      </div>}
     </section>
     {activeView === 'platforms' && <PlatformStatistics boxes={boxes} platforms={platforms} colors={colors} selectedBoxIds={selectedBoxIds} from={from} to={to} />}
+    {activeView === 'objectives' && <ObjectiveStatistics configuration={data.objectiveConfiguration} boxes={boxes} shiftTypes={data.shiftTypes || []} />}
     {activeView === 'operational' && error && <section className="panel statistics-error"><strong>No se pudieron cargar las estadísticas</strong><span>{error}</span></section>}
     {activeView === 'operational' && !error && !records && <section className="panel statistics-loading">Cargando estadísticas…</section>}
     {activeView === 'operational' && records && alignedSets.map(set => <section className="statistics-box-section" key={set.label} style={{ '--stats-accent': set.color }}>

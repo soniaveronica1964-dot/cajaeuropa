@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { ObjectiveSettings, ObjectiveStrip } from './Objectives'
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -1455,11 +1456,6 @@ function AccountModal({ user, colors = [], defaultAccentColor, defaultBoxName, d
   </div></PagePortal>
 }
 
-function GoalStrip({ open, onToggle, goals = [] }) {
-  const summary = goals.slice(0, 2)
-  return <section className={`goal-strip ${open ? 'expanded' : ''}`}><div className="goal-strip-head"><strong>Objetivos</strong><div className="goal-summary">{summary.length ? summary.map(goal => <span key={goal.label}>{goal.label} <b>{goal.percent}%</b><i><em style={{ width: `${goal.percent}%` }} /></i><small>{money.format(goal.current)} / {money.format(goal.target)}</small></span>) : <small className="muted-copy">Sin objetivos configurados</small>}</div><button className="icon-button" onClick={onToggle} aria-label="Mostrar objetivos">{open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</button></div>{open && <div className="goal-details">{goals.length ? goals.map(goal => <Goal key={goal.label} {...goal} />) : <EmptyInline text="No hay objetivos asociados a este turno." />}</div>}</section>
-}
-
 function localDateKey(date) {
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
@@ -1765,16 +1761,6 @@ function SetupWizard({ onCreated, setToast }) {
     </form>
   </section>
 }
-function Goal({ label, current, target, percent }) { return <div className="goal-row"><strong>Obj. {label}</strong><i><em style={{ width: `${percent}%` }} /></i><b>{percent}%</b><small>{money.format(current)} <span>/</span> {money.format(target)}</small></div> }
-
-function mapGoals(rows) {
-  return rows.map(row => {
-    const target = Number(row.objetivo_final_turno || row.subobjetivos?.objetivo_final_dia || row.subobjetivos?.objetivos?.objetivo_final || 0)
-    const current = Number(row.objetivo_alcanzado_turno || row.subobjetivos?.objetivo_alcanzado_dia || row.subobjetivos?.objetivos?.objetivo_alcanzado || 0)
-    return { label: row.subobjetivos?.objetivos?.nombre || 'Objetivo', current, target, percent: target ? Math.min(100, Math.round((current / target) * 100)) : 0 }
-  })
-}
-
 function readDashboardPanelPreference() {
   try {
     const storedPanel = window.localStorage.getItem('caja-dashboard-panel')
@@ -1986,7 +1972,6 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, secti
     })
   }
   if (!data.shift) return <section className="panel empty-state"><strong>No hay un turno abierto</strong><p>Creá o abrí un turno en Supabase para cargar la operación real de la caja.</p></section>
-  const goals = mapGoals(data.goals)
   const accounts = data.accounts.filter(account => {
     const accountType = (data.accountTypes || []).find(type => String(type.id) === String(account.cuentas?.tipo_cuenta_id))
     const isBoxScoped = !accountType?.es_compartido && !accountType?.es_deposito && !accountType?.ahorro
@@ -2076,7 +2061,15 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, secti
   const expensesCard = <MovementCard title="Gastos" kind="expenses" shiftId={data.shift.id} options={data.expenseTypes} icon={FileText} amount={expensesTotal} rows={standardExpenses} onSaved={onSaved} setToast={setToast} />
   const tipsCard = <MovementCard title="Propinas" kind="tips" shiftId={data.shift.id} icon={CircleDollarSign} amount={tipsTotal} rows={data.tips} onSaved={onSaved} setToast={setToast} />
   return <>
-    <GoalStrip open={openGoal} onToggle={() => setOpenGoal(value => !value)} goals={goals} />
+    <ObjectiveStrip
+      open={openGoal}
+      onToggle={() => setOpenGoal(value => !value)}
+      configuration={data.objectiveConfiguration}
+      shift={data.shift}
+      boxId={data.shift.caja_id}
+      shiftTypes={data.shiftTypes || []}
+      activityKey={data.bonuses}
+    />
     <section className="summary-bar">
       <div className={`summary-status ${data.shift.abierto ? '' : 'status-closed'}`}><span className="eyebrow">Resumen</span><b><i /> {data.shift.abierto ? 'ABIERTA' : 'CERRADA'}</b></div>
       <Metric label="Caja inicial" value={moneyWithCents.format(cashInitial)} tone="positive" />
@@ -8019,16 +8012,17 @@ function LiveSettings({ data, selectedBoxId, setToast, onSaved, onCloseBox }) {
         </div>
       </>}
 
-      {tab === 'goals' && <section className="config-card">
-        <div className="config-list-head"><h3>Objetivos activos</h3><span>{(data.goals || []).length} registros</span></div>
-        {(data.goals || []).length ? (data.goals || []).map((goal, index) => (
-          <div className="config-list-row" key={`${goal.subobjetivos?.id || goal.id || index}`} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px', alignItems: 'center' }}>
-            <span><strong>Meta</strong><br />{money.format(Number(goal.objetivo_final_turno || goal.subobjetivos?.objetivo_final_dia || 0))}</span>
-            <span><strong>Alcanzado</strong><br />{money.format(Number(goal.objetivo_alcanzado_turno || goal.subobjetivos?.objetivo_alcanzado_dia || 0))}</span>
-            <span><strong>Nombre</strong><br />{goal.subobjetivos?.objetivos?.nombre || 'Objetivo'}</span>
-          </div>
-        )) : <div className="empty-inline-block">No hay objetivos activos en Supabase para este turno.</div>}
-      </section>}
+      {tab === 'goals' && <ObjectiveSettings
+        configuration={localData.objectiveConfiguration}
+        boxes={localData.boxes || []}
+        shiftTypes={localData.shiftTypes || []}
+        defaultBoxId={currentBoxId}
+        setToast={setToast}
+        onSaved={async () => {
+          const fresh = await refreshLocalData()
+          onSaved(fresh)
+        }}
+      />}
 
       {selected && (
         <div className="modal-backdrop" onClick={() => setSelected(null)}>
