@@ -843,29 +843,50 @@ export function ObjectiveSettings({ configuration, boxes, shiftTypes, defaultBox
         </div>
 
         <div className="objective-config-columns">
-          <fieldset className="objective-fieldset objective-scope-fieldset">
-            <legend>Alcance y porcentajes por caja/plataforma</legend>
-            <p>Marcá cajas y orígenes. Si seleccionás ambos, el porcentaje se define para cada combinación; si no seleccionás una dimensión, se considera compartida.</p>
-            <div className="objective-check-grid">
-              {boxes.map(box => <label key={box.id}><input type="checkbox" checked={selectedBoxIds.includes(String(box.id))} onChange={event => toggleBox(box.id, event.target.checked)} /><span>{box.nombre}</span></label>)}
-            </div>
-            <div className="objective-check-grid">
-              {sourcePlatforms.map(platform => {
-                const selected = seriesDraft.allocations.some(row => Number(row.plataforma_origen) === platform.id)
-                return <label key={platform.id}><input type="checkbox" checked={selected} onChange={event => togglePlatform(platform.id, event.target.checked)} /><span>{platform.name}</span></label>
-              })}
-            </div>
-            {seriesDraft.allocations.length > 0 && <div className="objective-allocation-grid">
-              {seriesDraft.allocations.map((allocation, index) => {
-                const box = boxes.find(item => String(item.id) === String(allocation.caja_id))
-                const platform = sourcePlatforms.find(item => item.id === Number(allocation.plataforma_origen))
-                return <label key={`${allocation.caja_id}-${allocation.plataforma_origen}-${index}`}>
-                  <span>{box?.nombre || 'Todas las cajas'} · {platform?.name || 'Todas las plataformas'}</span>
-                  <input type="number" min="0" max="100" step="0.0001" value={allocation.porcentaje} onChange={event => setSeriesDraft(current => ({ ...current, allocations: current.allocations.map((row, rowIndex) => rowIndex === index ? { ...row, porcentaje: event.target.value } : row) }))} />
-                </label>
-              })}
-            </div>}
-          </fieldset>
+          <div className="objective-config-left-column">
+            <fieldset className="objective-fieldset objective-scope-fieldset">
+              <legend>Alcance y porcentajes por caja/plataforma</legend>
+              <p>Marcá cajas y orígenes. Si seleccionás ambos, el porcentaje se define para cada combinación; si no seleccionás una dimensión, se considera compartida.</p>
+              <div className="objective-check-grid">
+                {boxes.map(box => <label key={box.id}><input type="checkbox" checked={selectedBoxIds.includes(String(box.id))} onChange={event => toggleBox(box.id, event.target.checked)} /><span>{box.nombre}</span></label>)}
+              </div>
+              <div className="objective-check-grid">
+                {sourcePlatforms.map(platform => {
+                  const selected = seriesDraft.allocations.some(row => Number(row.plataforma_origen) === platform.id)
+                  return <label key={platform.id}><input type="checkbox" checked={selected} onChange={event => togglePlatform(platform.id, event.target.checked)} /><span>{platform.name}</span></label>
+                })}
+              </div>
+              {seriesDraft.allocations.length > 0 && <div className="objective-allocation-grid">
+                {seriesDraft.allocations.map((allocation, index) => {
+                  const box = boxes.find(item => String(item.id) === String(allocation.caja_id))
+                  const platform = sourcePlatforms.find(item => item.id === Number(allocation.plataforma_origen))
+                  return <label key={`${allocation.caja_id}-${allocation.plataforma_origen}-${index}`}>
+                    <span>{box?.nombre || 'Todas las cajas'} · {platform?.name || 'Todas las plataformas'}</span>
+                    <input type="number" min="0" max="100" step="0.0001" value={allocation.porcentaje} onChange={event => setSeriesDraft(current => ({ ...current, allocations: current.allocations.map((row, rowIndex) => rowIndex === index ? { ...row, porcentaje: event.target.value } : row) }))} />
+                  </label>
+                })}
+              </div>}
+            </fieldset>
+
+            <fieldset className="objective-fieldset objective-turn-fieldset">
+              <legend>Distribución por turno de cada caja</legend>
+              <div className="objective-allocation-grid">
+                {activeTypesForBoxes.map(type => {
+                  const row = seriesDraft.turns.find(item => String(item.tipo_turno_id) === String(type.id))
+                  const box = boxes.find(item => String(item.id) === String(type.caja_id))
+                  return <label key={type.id}>
+                    <span>{box?.nombre || 'Caja'} · {type.nombre}</span>
+                    <input type="number" min="0" max="100" step="0.0001" value={row?.porcentaje ?? ''} placeholder="Sin asignar" onChange={event => setSeriesDraft(current => {
+                      const turns = current.turns.filter(item => String(item.tipo_turno_id) !== String(type.id))
+                      if (event.target.value !== '') turns.push({ caja_id: String(type.caja_id), tipo_turno_id: String(type.id), porcentaje: event.target.value })
+                      return { ...current, turns }
+                    })} />
+                  </label>
+                })}
+                {!activeTypesForBoxes.length && <small>Seleccioná una o más cajas para configurar sus turnos.</small>}
+              </div>
+            </fieldset>
+          </div>
 
           <fieldset className="objective-fieldset objective-daily-fieldset">
             <legend>Distribución diaria</legend>
@@ -904,25 +925,6 @@ export function ObjectiveSettings({ configuration, boxes, shiftTypes, defaultBox
             </div>
           </fieldset>
         </div>
-
-        <fieldset className="objective-fieldset objective-turn-fieldset">
-          <legend>Distribución por turno de cada caja</legend>
-          <div className="objective-allocation-grid">
-            {activeTypesForBoxes.map(type => {
-              const row = seriesDraft.turns.find(item => String(item.tipo_turno_id) === String(type.id))
-              const box = boxes.find(item => String(item.id) === String(type.caja_id))
-              return <label key={type.id}>
-                <span>{box?.nombre || 'Caja'} · {type.nombre}</span>
-                <input type="number" min="0" max="100" step="0.0001" value={row?.porcentaje ?? ''} placeholder="Sin asignar" onChange={event => setSeriesDraft(current => {
-                  const turns = current.turns.filter(item => String(item.tipo_turno_id) !== String(type.id))
-                  if (event.target.value !== '') turns.push({ caja_id: String(type.caja_id), tipo_turno_id: String(type.id), porcentaje: event.target.value })
-                  return { ...current, turns }
-                })} />
-              </label>
-            })}
-            {!activeTypesForBoxes.length && <small>Seleccioná una o más cajas para configurar sus turnos.</small>}
-          </div>
-        </fieldset>
         <div className="objective-form-actions">
           <button type="button" className="ghost-button" onClick={() => setSeriesFormOpen(false)}>Cancelar</button>
           <button className="close-button" disabled={saving || !activeTypes.length}>{saving ? 'Guardando…' : seriesDraft.id ? 'Guardar cambios' : 'Crear objetivo'} <Check size={14} /></button>

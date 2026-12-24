@@ -1235,6 +1235,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   align-items: start;
 }
 .objective-config-columns > .objective-fieldset { grid-column: auto; }
+.objective-config-left-column {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  align-content: start;
+}
 .objective-fieldset {
   grid-column: 1 / -1;
   display: grid;
