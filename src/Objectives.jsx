@@ -347,13 +347,13 @@ export function ObjectiveStrip({ open, onToggle, configuration, shift, boxId, sh
       <strong>Objetivos</strong>
       <div className="goal-summary">
         {loading ? <small className="muted-copy">Calculando objetivos…</small> : error ? <small className="objective-error" role="alert">{error}</small> : compact.length ? compact.map(goal => {
-          const pct = goal.target ? Math.min(100, Math.max(0, goal.total / goal.target * 100)) : 0
-          const color = barColor({ ...goal.type, objetivo_final: goal.target }, goal.total)
+          const pct = goal.turnTarget ? Math.min(100, Math.max(0, goal.shiftActual / goal.turnTarget * 100)) : 0
+          const color = barColor({ ...goal.type, objetivo_final: goal.turnTarget }, goal.shiftActual)
           return <span key={goal.instance.id}>
-            {goal.series?.nombre || goal.instance.nombre}
-            <b>{displayPercent(goal.target ? goal.total / goal.target * 100 : 0)}</b>
+            {goal.series?.nombre || goal.instance.nombre} · turno
+            <b>{displayPercent(goal.turnTarget ? goal.shiftActual / goal.turnTarget * 100 : 0)}</b>
             <i><em style={{ width: `${pct}%`, '--objective-progress-color': color }} /></i>
-            <small>{currency.format(goal.total)} / {currency.format(goal.target)}</small>
+            <small>{currency.format(goal.shiftActual)} / {currency.format(goal.turnTarget)}</small>
           </span>
         }) : <small className="muted-copy">{error || 'Sin objetivos activos para este período'}</small>}
       </div>
