@@ -181,11 +181,19 @@ function ProgressBar({ goal, actual, target, marker, label }) {
   const percent = safeTarget ? actualValue / safeTarget * 100 : 0
   const fill = Math.min(100, Math.max(0, safeTarget ? fillActual / safeTarget * 100 : 0))
   const color = barColor(goal, actualValue)
+  const markerValue = marker == null ? 0 : safeTarget * marker / 100
   return <div className="objective-progress-row">
     <div className="objective-progress-label"><span>{label}</span><strong>{displayPercent(percent)}</strong></div>
     <div className="objective-progress-track" role="progressbar" aria-label={label} aria-valuemin="0" aria-valuemax={Math.max(safeTarget, fillActual)} aria-valuenow={fillActual}>
       <span className="objective-progress-fill" style={{ width: `${fill}%`, '--objective-progress-color': color }} />
-      {marker != null && marker < 100 && <i className="objective-progress-marker" style={{ left: `${Math.max(0, marker)}%` }} title={`Ritmo esperado: ${displayPercent(marker)}`} />}
+      {marker != null && marker < 100 && <span
+        className={`objective-progress-marker${marker <= 8 ? ' is-edge-start' : marker >= 92 ? ' is-edge-end' : ''}`}
+        style={{ left: `${Math.min(100, Math.max(0, marker))}%` }}
+        tabIndex="0"
+        aria-label={`Ritmo esperado: ${displayPercent(marker)}, ${currency.format(markerValue)}`}
+      >
+        <span className="objective-progress-tooltip">{displayPercent(marker)} · {currency.format(markerValue)}</span>
+      </span>}
     </div>
     <small>{currency.format(actualValue)} <span>/</span> {currency.format(safeTarget)}{percent > 100 ? ` · ${currency.format(actualValue - safeTarget)} sobre la meta` : ''}</small>
   </div>
@@ -336,10 +344,11 @@ export function ObjectiveStrip({ open, onToggle, configuration, shift, boxId, sh
       <div className="goal-summary">
         {loading ? <small className="muted-copy">Calculando objetivos…</small> : error ? <small className="objective-error" role="alert">{error}</small> : compact.length ? compact.map(goal => {
           const pct = goal.target ? Math.min(100, Math.max(0, goal.total / goal.target * 100)) : 0
+          const color = barColor({ ...goal.type, objetivo_final: goal.target }, goal.total)
           return <span key={goal.instance.id}>
             {goal.series?.nombre || goal.instance.nombre}
             <b>{displayPercent(goal.target ? goal.total / goal.target * 100 : 0)}</b>
-            <i><em style={{ width: `${pct}%` }} /></i>
+            <i><em style={{ width: `${pct}%`, '--objective-progress-color': color }} /></i>
             <small>{currency.format(goal.total)} / {currency.format(goal.target)}</small>
           </span>
         }) : <small className="muted-copy">{error || 'Sin objetivos activos para este período'}</small>}

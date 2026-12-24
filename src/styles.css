@@ -989,10 +989,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   vertical-align: middle;
 }
 .goal-summary em {
+  position: relative;
   display: block;
   height: 100%;
+  overflow: hidden;
   border-radius: inherit;
-  background: var(--accent);
+  background: var(--objective-progress-color, var(--accent));
 }
 .goal-strip-head .icon-button {
   flex: 0 0 auto;
@@ -1059,12 +1061,34 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   background: rgba(140, 160, 168, 0.2);
 }
 .objective-progress-fill {
+  position: relative;
   display: block;
   height: 100%;
+  overflow: hidden;
   border-radius: inherit;
   background: var(--objective-progress-color);
   box-shadow: 0 0 6px var(--objective-progress-color), 0 0 13px color-mix(in srgb, var(--objective-progress-color) 70%, transparent);
   animation: objectiveGlow 1.8s ease-in-out infinite alternate;
+}
+.objective-progress-fill::after,
+.goal-summary em::after {
+  position: absolute;
+  top: -45%;
+  bottom: -45%;
+  left: -45%;
+  width: 36%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--objective-progress-color, var(--accent)) 45%, #ffffff), #ffffff, color-mix(in srgb, var(--objective-progress-color, var(--accent)) 45%, #ffffff), transparent);
+  content: '';
+  filter: blur(2px);
+  opacity: 0;
+  animation: objectiveSweep 2.5s linear infinite;
+  pointer-events: none;
+}
+.goal-summary em::after {
+  top: -100%;
+  bottom: -100%;
+  width: 38%;
 }
 .objective-progress-marker {
   position: absolute;
@@ -1073,8 +1097,50 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   z-index: 1;
   width: 2px;
   border-radius: 2px;
+  outline: 0;
   background: #fff;
   box-shadow: 0 0 4px #fff, 0 0 8px var(--accent);
+  cursor: help;
+}
+.objective-progress-tooltip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  z-index: 3;
+  padding: 4px 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 54%, var(--line));
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--panel) 92%, #090b0c);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .45), 0 0 9px color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent);
+  font: 700 10px 'DM Mono', monospace;
+  opacity: 0;
+  transform: translate(-50%, 3px);
+  transition: opacity 120ms ease, transform 120ms ease, visibility 120ms ease;
+  visibility: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.objective-progress-marker.is-edge-start .objective-progress-tooltip {
+  left: 0;
+  transform: translate(0, 3px);
+}
+.objective-progress-marker.is-edge-end .objective-progress-tooltip {
+  right: 0;
+  left: auto;
+  transform: translate(0, 3px);
+}
+.objective-progress-marker:hover .objective-progress-tooltip,
+.objective-progress-marker:focus-visible .objective-progress-tooltip {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  visibility: visible;
+}
+.objective-progress-marker.is-edge-start:hover .objective-progress-tooltip,
+.objective-progress-marker.is-edge-start:focus-visible .objective-progress-tooltip,
+.objective-progress-marker.is-edge-end:hover .objective-progress-tooltip,
+.objective-progress-marker.is-edge-end:focus-visible .objective-progress-tooltip {
+  transform: translate(0, 0);
 }
 .objective-progress-row > small {
   color: var(--muted);
@@ -1197,6 +1263,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 @keyframes objectiveGlow {
   from { filter: brightness(.92); }
   to { filter: brightness(1.25); }
+}
+@keyframes objectiveSweep {
+  0% { left: -45%; opacity: 0; }
+  12% { opacity: .85; }
+  88% { opacity: .85; }
+  100% { left: 110%; opacity: 0; }
 }
 .summary-bar {
   display: grid;
@@ -6365,6 +6437,10 @@ button:not(:disabled):not([aria-disabled='true']):active,
 .app-shell[data-animations-disabled='true'] .summary-bar,
 .app-shell[data-animations-disabled='true'] .goal-strip,
 .app-shell[data-animations-disabled='true'] .objective-progress-fill,
+.app-shell[data-animations-disabled='true'] .objective-progress-fill::after,
+.app-shell[data-animations-disabled='true'] .goal-summary em,
+.app-shell[data-animations-disabled='true'] .goal-summary em::after,
+.app-shell[data-animations-disabled='true'] .objective-progress-tooltip,
 .app-shell[data-animations-disabled='true'] .dashboard-main .account-panel .matrix-row {
   scale: 1 !important;
   transition: none !important;
@@ -6377,7 +6453,11 @@ button:not(:disabled):not([aria-disabled='true']):active,
   .dashboard-main .panel,
   .summary-bar,
   .goal-strip,
-  .objective-progress-fill {
+  .objective-progress-fill,
+  .objective-progress-fill::after,
+  .goal-summary em,
+  .goal-summary em::after,
+  .objective-progress-tooltip {
     transition: none;
     animation: none;
   }
