@@ -63,6 +63,29 @@ function daysBetween(start, end) {
   })
 }
 
+function groupDaysByCalendarMonth(days) {
+  const months = new Map()
+  days.forEach(day => {
+    const date = new Date(`${day.date}T00:00:00Z`)
+    const monthKey = day.date.slice(0, 7)
+    if (!months.has(monthKey)) {
+      const label = new Intl.DateTimeFormat('es-AR', {
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(date)
+      months.set(monthKey, {
+        key: monthKey,
+        label: `${label.charAt(0).toLocaleUpperCase('es-AR')}${label.slice(1)}`,
+        offset: (date.getUTCDay() + 6) % 7,
+        days: [],
+      })
+    }
+    months.get(monthKey).days.push(day)
+  })
+  return [...months.values()]
+}
+
 function normalizePercentages(rows, getGroup = () => 'all') {
   const indexesByGroup = new Map()
   rows.forEach((row, index) => {
@@ -748,6 +771,7 @@ export function ObjectiveSettings({ configuration, boxes, shiftTypes, defaultBox
   }
 
   const currentType = activeTypes.find(type => String(type.id) === String(seriesDraft.typeId))
+  const calendarMonths = groupDaysByCalendarMonth(seriesDraft.days)
   return <div className="objective-settings">
     <section className="config-card">
       <div className="config-list-head"><h3>Tipos de objetivo</h3><button type="button" className="config-add" onClick={() => setTypeFormOpen(value => !value)}><Plus size={14} /> Nuevo tipo</button></div>
@@ -864,8 +888,36 @@ export function ObjectiveSettings({ configuration, boxes, shiftTypes, defaultBox
         <fieldset className="objective-fieldset">
           <legend>Distribución diaria</legend>
           <p>Los porcentajes se normalizan al guardar. Los ciclos futuros reutilizan el peso del mismo número de día dentro del período.</p>
-          <div className="objective-day-grid">
-            {seriesDraft.days.map(day => <label key={day.date}><span>{day.date}</span><input type="number" min="0" max="100" step="0.0001" value={day.porcentaje} onChange={event => setSeriesDraft(current => ({ ...current, days: current.days.map(item => item.day_index === day.day_index ? { ...item, porcentaje: event.target.value } : item) }))} /></label>)}
+          <div className="objective-calendar">
+            {calendarMonths.map(month => <section className="objective-calendar-month" key={month.key}>
+              <h5>{month.label}</h5>
+              <div className="objective-calendar-weekdays">{['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'].map(day => <span key={day}>{day}</span>)}</div>
+              <div className="objective-calendar-grid">
+                {Array.from({ length: month.offset }, (_, index) => <span className="objective-calendar-empty" key={`empty-${month.key}-${index}`} aria-hidden="true" />)}
+                {month.days.map(day => {
+                  const weekday = new Intl.DateTimeFormat('es-AR', { weekday: 'long', timeZone: 'UTC' })
+                    .format(new Date(`${day.date}T00:00:00Z`))
+                  const dayNumber = Number(day.date.slice(-2))
+                  return <label className="objective-calendar-day" key={day.date}>
+                    <span>{dayNumber}</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.0001"
+                      value={day.porcentaje}
+                      aria-label={`${weekday} ${dayNumber}: porcentaje de la meta diaria`}
+                      onChange={event => setSeriesDraft(current => ({
+                        ...current,
+                        days: current.days.map(item => item.day_index === day.day_index
+                          ? { ...item, porcentaje: event.target.value }
+                          : item),
+                      }))}
+                    />
+                  </label>
+                })}
+              </div>
+            </section>)}
             {!seriesDraft.days.length && <small>Indicá un rango de fechas válido para distribuir la meta.</small>}
           </div>
         </fieldset>

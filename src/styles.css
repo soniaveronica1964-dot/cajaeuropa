@@ -1256,7 +1256,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   color: var(--muted);
   font-size: 9px;
 }
-.objective-allocation-grid input, .objective-day-grid input {
+.objective-allocation-grid input {
   width: 78px;
   min-height: 30px;
   padding: 5px;
@@ -1267,13 +1267,73 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   color: var(--text);
   font: 10px 'DM Mono', monospace;
 }
-.objective-day-grid {
+.objective-calendar {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
-  gap: 6px 12px;
-  max-height: 240px;
+  gap: 12px;
+  max-height: 360px;
   overflow: auto;
-  padding-right: 3px;
+  padding: 2px 3px 2px 0;
+}
+.objective-calendar-month {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.objective-calendar-month h5 {
+  margin: 0;
+  color: var(--text);
+  font-size: 10px;
+}
+.objective-calendar-weekdays,
+.objective-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.objective-calendar-weekdays span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 9px;
+  text-align: center;
+  text-overflow: ellipsis;
+}
+.objective-calendar-day {
+  display: grid;
+  grid-template-rows: auto minmax(28px, auto);
+  gap: 3px;
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+}
+.objective-calendar-day > span {
+  color: var(--muted);
+  font: 9px 'DM Mono', monospace;
+}
+.objective-calendar-day input {
+  width: 100%;
+  min-width: 0;
+  min-height: 27px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  outline: 0;
+  background: var(--panel);
+  color: var(--text);
+  font: 9px 'DM Mono', monospace;
+  text-align: center;
+}
+.objective-calendar-day:focus-within {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+.objective-calendar-day input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.objective-calendar-empty {
+  min-height: 1px;
 }
 .objective-form-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
 @keyframes objectiveSweep {
