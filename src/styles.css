@@ -1270,6 +1270,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .objective-calendar {
   display: grid;
   gap: 12px;
+  width: min(100%, 680px);
   max-height: 360px;
   overflow: auto;
   padding: 2px 3px 2px 0;
@@ -1277,6 +1278,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .objective-calendar-month {
   display: grid;
   gap: 5px;
+  width: 100%;
   min-width: 0;
 }
 .objective-calendar-month h5 {
@@ -1299,23 +1301,22 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 .objective-calendar-day {
   display: grid;
-  grid-template-rows: auto minmax(28px, auto);
-  gap: 3px;
+  grid-template-rows: 12px 29px;
+  gap: 2px;
   min-width: 0;
-  padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--panel) 72%, transparent);
+  padding: 1px;
 }
 .objective-calendar-day > span {
   color: var(--muted);
   font: 9px 'DM Mono', monospace;
+  line-height: 12px;
 }
 .objective-calendar-day input {
   width: 100%;
   min-width: 0;
-  min-height: 27px;
-  padding: 3px;
+  height: 29px;
+  min-height: 0;
+  padding: 2px;
   border: 1px solid var(--line);
   border-radius: 4px;
   outline: 0;
@@ -1325,8 +1326,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   text-align: center;
 }
 .objective-calendar-day:focus-within {
-  border-color: var(--accent-border);
   background: var(--accent-soft);
+  border-radius: 4px;
 }
 .objective-calendar-day input:focus {
   border-color: var(--accent);
