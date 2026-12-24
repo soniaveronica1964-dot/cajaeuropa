@@ -805,7 +805,7 @@ export function ObjectiveSettings({ configuration, boxes, shiftTypes, defaultBox
               const platform = sourcePlatforms.find(item => item.id === Number(allocation.plataforma_origen))
               return <label key={`${allocation.caja_id}-${allocation.plataforma_origen}-${index}`}>
                 <span>{box?.nombre || 'Todas las cajas'} · {platform?.name || 'Todas las plataformas'}</span>
-                <input type="number" min="0" max="100" step="0.01" value={allocation.porcentaje} onChange={event => setSeriesDraft(current => ({ ...current, allocations: current.allocations.map((row, rowIndex) => rowIndex === index ? { ...row, porcentaje: event.target.value } : row) }))} />
+                <input type="number" min="0" max="100" step="0.0001" value={allocation.porcentaje} onChange={event => setSeriesDraft(current => ({ ...current, allocations: current.allocations.map((row, rowIndex) => rowIndex === index ? { ...row, porcentaje: event.target.value } : row) }))} />
               </label>
             })}
           </div>}
@@ -819,7 +819,7 @@ export function ObjectiveSettings({ configuration, boxes, shiftTypes, defaultBox
               const box = boxes.find(item => String(item.id) === String(type.caja_id))
               return <label key={type.id}>
                 <span>{box?.nombre || 'Caja'} · {type.nombre}</span>
-                <input type="number" min="0" max="100" step="0.01" value={row?.porcentaje ?? ''} placeholder="Sin asignar" onChange={event => setSeriesDraft(current => {
+                <input type="number" min="0" max="100" step="0.0001" value={row?.porcentaje ?? ''} placeholder="Sin asignar" onChange={event => setSeriesDraft(current => {
                   const turns = current.turns.filter(item => String(item.tipo_turno_id) !== String(type.id))
                   if (event.target.value !== '') turns.push({ caja_id: String(type.caja_id), tipo_turno_id: String(type.id), porcentaje: event.target.value })
                   return { ...current, turns }
@@ -834,7 +834,7 @@ export function ObjectiveSettings({ configuration, boxes, shiftTypes, defaultBox
           <legend>Distribución diaria</legend>
           <p>Los porcentajes se normalizan al guardar. Los ciclos futuros reutilizan el peso del mismo número de día dentro del período.</p>
           <div className="objective-day-grid">
-            {seriesDraft.days.map(day => <label key={day.date}><span>{day.date}</span><input type="number" min="0" max="100" step="0.01" value={day.porcentaje} onChange={event => setSeriesDraft(current => ({ ...current, days: current.days.map(item => item.day_index === day.day_index ? { ...item, porcentaje: event.target.value } : item) }))} /></label>)}
+            {seriesDraft.days.map(day => <label key={day.date}><span>{day.date}</span><input type="number" min="0" max="100" step="0.0001" value={day.porcentaje} onChange={event => setSeriesDraft(current => ({ ...current, days: current.days.map(item => item.day_index === day.day_index ? { ...item, porcentaje: event.target.value } : item) }))} /></label>)}
             {!seriesDraft.days.length && <small>Indicá un rango de fechas válido para distribuir la meta.</small>}
           </div>
         </fieldset>
