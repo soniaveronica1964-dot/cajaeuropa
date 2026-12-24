@@ -1374,6 +1374,7 @@ input[type="time"] { color-scheme: dark; }
   cursor: default;
 }
 .task-kind-toggles > .task-kind-toggle {
+  display: flex;
   flex-direction: row;
   gap: 4px;
   min-width: 0;
