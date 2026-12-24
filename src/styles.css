@@ -1067,28 +1067,26 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   overflow: hidden;
   border-radius: inherit;
   background: var(--objective-progress-color);
-  box-shadow: 0 0 6px var(--objective-progress-color), 0 0 13px color-mix(in srgb, var(--objective-progress-color) 70%, transparent);
-  animation: objectiveGlow 1.8s ease-in-out infinite alternate;
+  box-shadow: 0 0 3px color-mix(in srgb, var(--objective-progress-color) 45%, transparent);
 }
 .objective-progress-fill::after,
 .goal-summary em::after {
   position: absolute;
-  top: -45%;
-  bottom: -45%;
-  left: -45%;
-  width: 36%;
+  top: -15%;
+  bottom: -15%;
+  left: -30%;
+  width: 28%;
   border-radius: 999px;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--objective-progress-color, var(--accent)) 45%, #ffffff), #ffffff, color-mix(in srgb, var(--objective-progress-color, var(--accent)) 45%, #ffffff), transparent);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--objective-progress-color, var(--accent)) 72%, #ffffff), #ffffff, color-mix(in srgb, var(--objective-progress-color, var(--accent)) 72%, #ffffff), transparent);
   content: '';
-  filter: blur(2px);
   opacity: 0;
-  animation: objectiveSweep 2.5s linear infinite;
+  animation: objectiveSweep 2.2s linear infinite;
   pointer-events: none;
 }
 .goal-summary em::after {
-  top: -100%;
-  bottom: -100%;
-  width: 38%;
+  top: -50%;
+  bottom: -50%;
+  width: 32%;
 }
 .objective-progress-marker {
   position: absolute;
@@ -1260,14 +1258,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   padding-right: 3px;
 }
 .objective-form-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
-@keyframes objectiveGlow {
-  from { filter: brightness(.92); }
-  to { filter: brightness(1.25); }
-}
 @keyframes objectiveSweep {
-  0% { left: -45%; opacity: 0; }
-  12% { opacity: .85; }
-  88% { opacity: .85; }
+  0% { left: -30%; opacity: 0; }
+  12% { opacity: .9; }
+  88% { opacity: .9; }
   100% { left: 110%; opacity: 0; }
 }
 .summary-bar {
