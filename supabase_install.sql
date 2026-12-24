@@ -2607,10 +2607,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_cuentas_sueldo_franquero_dia_turno
   WHERE dia_turno_id IS NOT NULL;
 
 ALTER TABLE public.tareas
-  ADD COLUMN IF NOT EXISTS es_sueldo BOOLEAN NOT NULL DEFAULT FALSE;
+  ADD COLUMN IF NOT EXISTS es_sueldo BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS cobro_directo BOOLEAN NOT NULL DEFAULT FALSE;
 
 ALTER TABLE public.tareas_x_turno
   ADD COLUMN IF NOT EXISTS es_sueldo BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS cobro_directo BOOLEAN NOT NULL DEFAULT FALSE,
   ADD COLUMN IF NOT EXISTS cuenta_sueldo_id BIGINT,
   ADD COLUMN IF NOT EXISTS titular_sueldo_nombre TEXT,
   ADD COLUMN IF NOT EXISTS cuenta_sueldo_asignacion_manual BOOLEAN NOT NULL DEFAULT FALSE;
@@ -2646,6 +2648,26 @@ BEGIN
     ALTER TABLE public.tareas_x_turno
       ADD CONSTRAINT chk_tareas_x_turno_tipo_no_ahorro_y_sueldo
       CHECK (NOT (es_ahorro AND es_sueldo));
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'chk_tareas_cobro_directo_requiere_sueldo'
+      AND conrelid = 'public.tareas'::regclass
+  ) THEN
+    ALTER TABLE public.tareas
+      ADD CONSTRAINT chk_tareas_cobro_directo_requiere_sueldo
+      CHECK (NOT cobro_directo OR es_sueldo);
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'chk_tareas_x_turno_cobro_directo_requiere_sueldo'
+      AND conrelid = 'public.tareas_x_turno'::regclass
+  ) THEN
+    ALTER TABLE public.tareas_x_turno
+      ADD CONSTRAINT chk_tareas_x_turno_cobro_directo_requiere_sueldo
+      CHECK (NOT cobro_directo OR es_sueldo);
   END IF;
 END $$;
 
@@ -2699,8 +2721,12 @@ CREATE TABLE IF NOT EXISTS public.acreditaciones_sueldo_tarea (
   cuenta_sueldo_id BIGINT NOT NULL
     REFERENCES public.cuentas_sueldo(id) ON DELETE RESTRICT,
   monto NUMERIC(14,2) NOT NULL CHECK (monto > 0),
+  cobro_directo BOOLEAN NOT NULL DEFAULT FALSE,
   actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE public.acreditaciones_sueldo_tarea
+  ADD COLUMN IF NOT EXISTS cobro_directo BOOLEAN NOT NULL DEFAULT FALSE;
 
 ALTER TABLE public.cuentas_sueldo_franquero ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.acreditaciones_sueldo_tarea ENABLE ROW LEVEL SECURITY;
@@ -2927,6 +2953,7 @@ DECLARE
   previous_accrual public.acreditaciones_sueldo_tarea%ROWTYPE;
   desired_account_id BIGINT;
   desired_amount NUMERIC(14,2);
+  desired_direct_charge BOOLEAN := FALSE;
   updated_rows INTEGER;
   has_previous_accrual BOOLEAN;
 BEGIN
@@ -2935,6 +2962,7 @@ BEGIN
     desired_amount := COALESCE(NEW.monto, NEW.monto_a_transferir);
     IF desired_amount IS NOT NULL AND desired_amount > 0 THEN
       desired_account_id := NEW.cuenta_sueldo_id;
+      desired_direct_charge := NEW.cobro_directo;
       IF desired_account_id IS NULL THEN
         RAISE EXCEPTION 'No hay una cuenta sueldo asignada a esta tarea de turno';
       END IF;
@@ -2949,19 +2977,28 @@ BEGIN
 
   IF has_previous_accrual
      AND previous_accrual.cuenta_sueldo_id = desired_account_id
-     AND previous_accrual.monto = desired_amount THEN
+     AND previous_accrual.monto = desired_amount
+     AND previous_accrual.cobro_directo = desired_direct_charge THEN
     RETURN NEW;
   END IF;
 
   IF has_previous_accrual THEN
-    UPDATE public.valores_sueldo_compartidos
-    SET valor = valor - previous_accrual.monto,
-        actualizado_en = NOW()
-    WHERE cuenta_sueldo_id = previous_accrual.cuenta_sueldo_id
-      AND valor >= previous_accrual.monto;
+    IF previous_accrual.cobro_directo THEN
+      UPDATE public.valores_sueldo_compartidos
+      SET extraido_quincena = extraido_quincena - previous_accrual.monto,
+          actualizado_en = NOW()
+      WHERE cuenta_sueldo_id = previous_accrual.cuenta_sueldo_id
+        AND extraido_quincena >= previous_accrual.monto;
+    ELSE
+      UPDATE public.valores_sueldo_compartidos
+      SET valor = valor - previous_accrual.monto,
+          actualizado_en = NOW()
+      WHERE cuenta_sueldo_id = previous_accrual.cuenta_sueldo_id
+        AND valor >= previous_accrual.monto;
+    END IF;
 
     GET DIAGNOSTICS updated_rows = ROW_COUNT;
-    IF updated_rows = 0 THEN
+    IF updated_rows = 0 AND NOT previous_accrual.cobro_directo THEN
       RAISE EXCEPTION 'No se puede revertir el sueldo: el saldo actual ya fue retirado o ajustado';
     END IF;
 
@@ -2974,15 +3011,22 @@ BEGIN
     VALUES (desired_account_id, 0)
     ON CONFLICT (cuenta_sueldo_id) DO NOTHING;
 
-    UPDATE public.valores_sueldo_compartidos
-    SET valor = valor + desired_amount,
-        actualizado_en = NOW()
-    WHERE cuenta_sueldo_id = desired_account_id;
+    IF desired_direct_charge THEN
+      UPDATE public.valores_sueldo_compartidos
+      SET extraido_quincena = extraido_quincena + desired_amount,
+          actualizado_en = NOW()
+      WHERE cuenta_sueldo_id = desired_account_id;
+    ELSE
+      UPDATE public.valores_sueldo_compartidos
+      SET valor = valor + desired_amount,
+          actualizado_en = NOW()
+      WHERE cuenta_sueldo_id = desired_account_id;
+    END IF;
 
     INSERT INTO public.acreditaciones_sueldo_tarea (
-      tarea_x_turno_id, cuenta_sueldo_id, monto, actualizado_en
+      tarea_x_turno_id, cuenta_sueldo_id, monto, cobro_directo, actualizado_en
     )
-    VALUES (NEW.id, desired_account_id, desired_amount, NOW());
+    VALUES (NEW.id, desired_account_id, desired_amount, desired_direct_charge, NOW());
   END IF;
 
   RETURN NEW;
@@ -2999,6 +3043,7 @@ AFTER INSERT OR UPDATE OF
   monto_a_transferir,
   es_sueldo,
   es_ahorro,
+  cobro_directo,
   cuenta_sueldo_id,
   cuenta_sueldo_asignacion_manual
 ON public.tareas_x_turno

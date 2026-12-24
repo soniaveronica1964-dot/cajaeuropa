@@ -2545,6 +2545,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
   const [transferAmount, setTransferAmount] = useState('')
   const [isSavings, setIsSavings] = useState(false)
   const [isSalary, setIsSalary] = useState(false)
+  const [directCharge, setDirectCharge] = useState(false)
   const [savingsHolderId, setSavingsHolderId] = useState('')
   const [savingsWalletId, setSavingsWalletId] = useState('')
   const [createFormOpen, setCreateFormOpen] = useState(false)
@@ -2552,7 +2553,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
   const [savingTaskId, setSavingTaskId] = useState(null)
   const [expandedTasks, setExpandedTasks] = useState({})
   const [editingTaskId, setEditingTaskId] = useState(null)
-  const [editDraft, setEditDraft] = useState({ title: '', alias: '', holder: '', transferAmount: '', isSavings: false, isSalary: false, savingsHolderId: '', savingsWalletId: '', salaryAccountId: '' })
+  const [editDraft, setEditDraft] = useState({ title: '', alias: '', holder: '', transferAmount: '', isSavings: false, isSalary: false, directCharge: false, savingsHolderId: '', savingsWalletId: '', salaryAccountId: '' })
   const [openNotes, setOpenNotes] = useState({})
   const [amountDrafts, setAmountDrafts] = useState({})
   const [noteDrafts, setNoteDrafts] = useState({})
@@ -2654,6 +2655,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
         transferAmount,
         isSavings,
         isSalary,
+        directCharge,
         savingsAccountId: selectedSavingsAccount?.cuentas?.id,
       })
       setTitle('')
@@ -2662,6 +2664,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
       setTransferAmount('')
       setIsSavings(false)
       setIsSalary(false)
+      setDirectCharge(false)
       setSavingsHolderId('')
       setSavingsWalletId('')
       setCreateFormOpen(false)
@@ -2749,6 +2752,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
       transferAmount: task.monto_a_transferir ?? '',
       isSavings: Boolean(task.es_ahorro),
       isSalary: Boolean(task.es_sueldo),
+      directCharge: Boolean(task.cobro_directo),
       savingsHolderId: savingsAccount ? savingsAccountHolderId(savingsAccount) : '',
       savingsWalletId: savingsAccount ? savingsAccountWalletId(savingsAccount) : '',
       salaryAccountId: task.cuenta_sueldo_asignacion_manual ? String(task.cuenta_sueldo_id || '') : '',
@@ -2786,7 +2790,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
 
   const cancelEditingTask = () => {
     setEditingTaskId(null)
-    setEditDraft({ title: '', alias: '', holder: '', transferAmount: '', isSavings: false, isSalary: false, savingsHolderId: '', savingsWalletId: '', salaryAccountId: '' })
+    setEditDraft({ title: '', alias: '', holder: '', transferAmount: '', isSavings: false, isSalary: false, directCharge: false, savingsHolderId: '', savingsWalletId: '', salaryAccountId: '' })
   }
 
   const cancelCreateTask = () => {
@@ -2796,6 +2800,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
     setTransferAmount('')
     setIsSavings(false)
     setIsSalary(false)
+    setDirectCharge(false)
     setSavingsHolderId('')
     setSavingsWalletId('')
     setCreateFormOpen(false)
@@ -2820,6 +2825,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
             if (checked) {
               setHolder('')
               setIsSalary(false)
+              setDirectCharge(false)
             }
             else {
               setSavingsHolderId('')
@@ -2841,10 +2847,17 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
             setSavingsHolderId('')
             setSavingsWalletId('')
             setHolder('')
+          } else {
+            setDirectCharge(false)
           }
         }} disabled={creating} />
         <span aria-hidden="true" />
       </label>
+      {isSalary && <label className="toggle-cell task-kind-toggle task-direct-charge-toggle">
+        <span className="task-kind-label">Cobro directo</span>
+        <input type="checkbox" checked={directCharge} onChange={event => setDirectCharge(event.target.checked)} disabled={creating} />
+        <span aria-hidden="true" />
+      </label>}
       <div className="task-add-details">
         <input aria-label="Alias de la tarea" placeholder="Alias (opcional)" value={alias} onChange={event => setAlias(event.target.value)} disabled={creating} />
         {isSavings
@@ -2901,6 +2914,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
                       savingsHolderId: checked ? current.savingsHolderId : '',
                       savingsWalletId: checked ? current.savingsWalletId : '',
                       salaryAccountId: checked ? '' : current.salaryAccountId,
+                      directCharge: checked ? false : current.directCharge,
                     }))
                   }}
                   disabled={savingTaskId === task.id || (!editDraft.isSavings && (!savingsAccounts.length || !hasSavingsDestination))}
@@ -2916,6 +2930,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
                     ...current,
                     isSalary: checked,
                     isSavings: checked ? false : current.isSavings,
+                    directCharge: checked ? current.directCharge : false,
                     holder: checked ? '' : current.holder,
                     savingsHolderId: checked ? '' : current.savingsHolderId,
                     savingsWalletId: checked ? '' : current.savingsWalletId,
@@ -2924,6 +2939,11 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
                 }} disabled={savingTaskId === task.id} />
                 <span aria-hidden="true" />
               </label>
+              {editDraft.isSalary && <label className="toggle-cell task-kind-toggle task-direct-charge-toggle">
+                <span className="task-kind-label">Cobro directo</span>
+                <input type="checkbox" checked={editDraft.directCharge} onChange={event => setEditDraft(current => ({ ...current, directCharge: event.target.checked }))} disabled={savingTaskId === task.id} />
+                <span aria-hidden="true" />
+              </label>}
               <div className="task-add-details">
                 <input aria-label="Alias de tarea" placeholder="Alias (opcional)" value={editDraft.alias} onChange={event => setEditDraft(current => ({ ...current, alias: event.target.value }))} disabled={savingTaskId === task.id} />
                 {editDraft.isSavings
@@ -2964,7 +2984,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
               {task.es_ahorro
                 ? <span><b>Ahorro:</b> {savingsAccountLabel(task.cuenta_ahorro_id)}</span>
                 : task.es_sueldo
-                  ? <span><b>Sueldo:</b> {task.titular_sueldo_nombre || 'Sin cuenta asignada'}; también genera un gasto</span>
+                  ? <span><b>Sueldo:</b> {task.titular_sueldo_nombre || 'Sin cuenta asignada'}; {task.cobro_directo ? 'cobro directo' : 'por cobrar'}; también genera un gasto</span>
                 : task.titular && <span><b>Titular:</b> {task.titular}</span>}
               {task.monto_a_transferir != null && <span><b>Monto fijo:</b> {moneyWithCents.format(Number(task.monto_a_transferir))}</span>}
             </div>}
