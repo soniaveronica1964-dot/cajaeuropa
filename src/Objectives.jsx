@@ -225,7 +225,7 @@ function shiftCompletionPercent(rows, boxId, typeId, allTypes) {
   const own = rows.filter(row => String(row.caja_id) === String(boxId))
   if (!own.length) return null
   const ordered = [...allTypes].sort((left, right) => {
-    const rank = name => /mañana|manana|morning/i.test(name) ? 0 : /tarde|afternoon/i.test(name) ? 1 : /noche|night/i.test(name) ? 2 : 3
+    const rank = name => /noche|night/i.test(name) ? 0 : /mañana|manana|morning/i.test(name) ? 1 : /tarde|afternoon/i.test(name) ? 2 : 3
     return rank(left.nombre) - rank(right.nombre) || left.nombre.localeCompare(right.nombre)
   })
   let expected = 0
