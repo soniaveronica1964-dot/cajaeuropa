@@ -2813,51 +2813,53 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
     </header>
     {canEdit && createFormOpen && <form id="task-add-form" className="task-add-form" onSubmit={createTask}>
       <input aria-label="Título de nueva tarea" placeholder="Título de la tarea" value={title} onChange={event => setTitle(event.target.value)} disabled={creating} autoFocus />
-      <label className="toggle-cell task-kind-toggle">
-        <span className="task-kind-label">Tipo: {isSalary ? 'Sueldo + gasto' : isSavings ? 'Ahorro' : 'Gasto'}</span>
-        <input
-          type="checkbox"
-          aria-label="La tarea genera un movimiento de ahorro"
-          checked={isSavings}
-          onChange={event => {
+      <div className="task-kind-toggles">
+        <label className="toggle-cell task-kind-toggle">
+          <span className="task-kind-label">Tipo: {isSalary ? 'Sueldo + gasto' : isSavings ? 'Ahorro' : 'Gasto'}</span>
+          <input
+            type="checkbox"
+            aria-label="La tarea genera un movimiento de ahorro"
+            checked={isSavings}
+            onChange={event => {
+              const checked = event.target.checked
+              setIsSavings(checked)
+              if (checked) {
+                setHolder('')
+                setIsSalary(false)
+                setDirectCharge(false)
+              }
+              else {
+                setSavingsHolderId('')
+                setSavingsWalletId('')
+              }
+            }}
+            disabled={creating || (!isSavings && (!savingsAccounts.length || !hasSavingsDestination))}
+            title={!hasSavingsDestination ? 'Se necesita otra caja para registrar el movimiento de ahorro' : !savingsAccounts.length ? 'No hay cuentas de ahorro disponibles' : undefined}
+          />
+          <span aria-hidden="true" />
+        </label>
+        <label className="toggle-cell task-kind-toggle task-salary-toggle">
+          <span className="task-kind-label">Es tarea de sueldo</span>
+          <input type="checkbox" checked={isSalary} onChange={event => {
             const checked = event.target.checked
-            setIsSavings(checked)
+            setIsSalary(checked)
             if (checked) {
-              setHolder('')
-              setIsSalary(false)
-              setDirectCharge(false)
-            }
-            else {
+              setIsSavings(false)
               setSavingsHolderId('')
               setSavingsWalletId('')
+              setHolder('')
+            } else {
+              setDirectCharge(false)
             }
-          }}
-          disabled={creating || (!isSavings && (!savingsAccounts.length || !hasSavingsDestination))}
-          title={!hasSavingsDestination ? 'Se necesita otra caja para registrar el movimiento de ahorro' : !savingsAccounts.length ? 'No hay cuentas de ahorro disponibles' : undefined}
-        />
-        <span aria-hidden="true" />
-      </label>
-      <label className="toggle-cell task-kind-toggle task-salary-toggle">
-        <span className="task-kind-label">Es tarea de sueldo</span>
-        <input type="checkbox" checked={isSalary} onChange={event => {
-          const checked = event.target.checked
-          setIsSalary(checked)
-          if (checked) {
-            setIsSavings(false)
-            setSavingsHolderId('')
-            setSavingsWalletId('')
-            setHolder('')
-          } else {
-            setDirectCharge(false)
-          }
-        }} disabled={creating} />
-        <span aria-hidden="true" />
-      </label>
-      {isSalary && <label className="toggle-cell task-kind-toggle task-direct-charge-toggle">
-        <span className="task-kind-label">Cobro directo</span>
-        <input type="checkbox" checked={directCharge} onChange={event => setDirectCharge(event.target.checked)} disabled={creating} />
-        <span aria-hidden="true" />
-      </label>}
+          }} disabled={creating} />
+          <span aria-hidden="true" />
+        </label>
+        {isSalary && <label className="toggle-cell task-kind-toggle task-direct-charge-toggle">
+          <span className="task-kind-label">Cobro directo</span>
+          <input type="checkbox" checked={directCharge} onChange={event => setDirectCharge(event.target.checked)} disabled={creating} />
+          <span aria-hidden="true" />
+        </label>}
+      </div>
       <div className="task-add-details">
         <input aria-label="Alias de la tarea" placeholder="Alias (opcional)" value={alias} onChange={event => setAlias(event.target.value)} disabled={creating} />
         {isSavings
@@ -2898,52 +2900,54 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
           {editingTaskId === task.id
             ? <form className="task-add-form task-edit-form" onSubmit={event => saveTaskDefinition(task, event)}>
               <input aria-label="Título de tarea" value={editDraft.title} onChange={event => setEditDraft(current => ({ ...current, title: event.target.value }))} disabled={savingTaskId === task.id} />
-              <label className="toggle-cell task-kind-toggle">
-                <span className="task-kind-label">Tipo: {editDraft.isSalary ? 'Sueldo + gasto' : editDraft.isSavings ? 'Ahorro' : 'Gasto'}</span>
-                <input
-                  type="checkbox"
-                  aria-label="La tarea genera un movimiento de ahorro"
-                  checked={editDraft.isSavings}
-                  onChange={event => {
+              <div className="task-kind-toggles">
+                <label className="toggle-cell task-kind-toggle">
+                  <span className="task-kind-label">Tipo: {editDraft.isSalary ? 'Sueldo + gasto' : editDraft.isSavings ? 'Ahorro' : 'Gasto'}</span>
+                  <input
+                    type="checkbox"
+                    aria-label="La tarea genera un movimiento de ahorro"
+                    checked={editDraft.isSavings}
+                    onChange={event => {
+                      const checked = event.target.checked
+                      setEditDraft(current => ({
+                        ...current,
+                        isSavings: checked,
+                        isSalary: checked ? false : current.isSalary,
+                        holder: checked ? '' : current.holder,
+                        savingsHolderId: checked ? current.savingsHolderId : '',
+                        savingsWalletId: checked ? current.savingsWalletId : '',
+                        salaryAccountId: checked ? '' : current.salaryAccountId,
+                        directCharge: checked ? false : current.directCharge,
+                      }))
+                    }}
+                    disabled={savingTaskId === task.id || (!editDraft.isSavings && (!savingsAccounts.length || !hasSavingsDestination))}
+                    title={!hasSavingsDestination ? 'Se necesita otra caja para registrar el movimiento de ahorro' : !savingsAccounts.length ? 'No hay cuentas de ahorro disponibles' : undefined}
+                  />
+                  <span aria-hidden="true" />
+                </label>
+                <label className="toggle-cell task-kind-toggle task-salary-toggle">
+                  <span className="task-kind-label">Es tarea de sueldo</span>
+                  <input type="checkbox" checked={editDraft.isSalary} onChange={event => {
                     const checked = event.target.checked
                     setEditDraft(current => ({
                       ...current,
-                      isSavings: checked,
-                      isSalary: checked ? false : current.isSalary,
+                      isSalary: checked,
+                      isSavings: checked ? false : current.isSavings,
+                      directCharge: checked ? current.directCharge : false,
                       holder: checked ? '' : current.holder,
-                      savingsHolderId: checked ? current.savingsHolderId : '',
-                      savingsWalletId: checked ? current.savingsWalletId : '',
-                      salaryAccountId: checked ? '' : current.salaryAccountId,
-                      directCharge: checked ? false : current.directCharge,
+                      savingsHolderId: checked ? '' : current.savingsHolderId,
+                      savingsWalletId: checked ? '' : current.savingsWalletId,
+                      salaryAccountId: checked ? current.salaryAccountId : '',
                     }))
-                  }}
-                  disabled={savingTaskId === task.id || (!editDraft.isSavings && (!savingsAccounts.length || !hasSavingsDestination))}
-                  title={!hasSavingsDestination ? 'Se necesita otra caja para registrar el movimiento de ahorro' : !savingsAccounts.length ? 'No hay cuentas de ahorro disponibles' : undefined}
-                />
-                <span aria-hidden="true" />
-              </label>
-              <label className="toggle-cell task-kind-toggle task-salary-toggle">
-                <span className="task-kind-label">Es tarea de sueldo</span>
-                <input type="checkbox" checked={editDraft.isSalary} onChange={event => {
-                  const checked = event.target.checked
-                  setEditDraft(current => ({
-                    ...current,
-                    isSalary: checked,
-                    isSavings: checked ? false : current.isSavings,
-                    directCharge: checked ? current.directCharge : false,
-                    holder: checked ? '' : current.holder,
-                    savingsHolderId: checked ? '' : current.savingsHolderId,
-                    savingsWalletId: checked ? '' : current.savingsWalletId,
-                    salaryAccountId: checked ? current.salaryAccountId : '',
-                  }))
-                }} disabled={savingTaskId === task.id} />
-                <span aria-hidden="true" />
-              </label>
-              {editDraft.isSalary && <label className="toggle-cell task-kind-toggle task-direct-charge-toggle">
-                <span className="task-kind-label">Cobro directo</span>
-                <input type="checkbox" checked={editDraft.directCharge} onChange={event => setEditDraft(current => ({ ...current, directCharge: event.target.checked }))} disabled={savingTaskId === task.id} />
-                <span aria-hidden="true" />
-              </label>}
+                  }} disabled={savingTaskId === task.id} />
+                  <span aria-hidden="true" />
+                </label>
+                {editDraft.isSalary && <label className="toggle-cell task-kind-toggle task-direct-charge-toggle">
+                  <span className="task-kind-label">Cobro directo</span>
+                  <input type="checkbox" checked={editDraft.directCharge} onChange={event => setEditDraft(current => ({ ...current, directCharge: event.target.checked }))} disabled={savingTaskId === task.id} />
+                  <span aria-hidden="true" />
+                </label>}
+              </div>
               <div className="task-add-details">
                 <input aria-label="Alias de tarea" placeholder="Alias (opcional)" value={editDraft.alias} onChange={event => setEditDraft(current => ({ ...current, alias: event.target.value }))} disabled={savingTaskId === task.id} />
                 {editDraft.isSavings

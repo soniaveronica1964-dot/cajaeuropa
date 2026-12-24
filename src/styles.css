@@ -1354,6 +1354,18 @@ input[type="time"] { color-scheme: dark; }
   border: 1px solid var(--line);
   border-radius: 5px;
 }
+.task-kind-toggles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.task-kind-toggles > .task-kind-toggle:first-child,
+.task-kind-toggles > .task-salary-toggle:last-child {
+  grid-column: 1 / -1;
+}
+.task-edit-form > .task-kind-toggles {
+  grid-column: 1 / -1;
+}
 .task-kind-toggle > .task-kind-label {
   position: static;
   display: block;
