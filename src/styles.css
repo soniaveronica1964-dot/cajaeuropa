@@ -1318,36 +1318,52 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   text-overflow: ellipsis;
 }
 .objective-calendar-day {
-  display: grid;
-  grid-template-rows: 14px 32px;
-  gap: 3px;
+  display: block;
   min-width: 0;
-  padding: 2px;
 }
-.objective-calendar-day > span {
-  color: var(--muted-2);
-  font: 10px 'DM Mono', monospace;
-  line-height: 14px;
-}
-.objective-calendar-day input {
-  width: 100%;
+.objective-calendar-value {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   min-width: 0;
-  height: 32px;
-  min-height: 0;
-  padding: 2px;
+  height: 34px;
+  padding: 0 8px;
   border: 1px solid var(--line);
-  border-radius: 4px;
-  outline: 0;
+  border-radius: 5px;
   background: var(--panel);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.objective-calendar-day-number {
+  flex: 0 0 auto;
+  color: var(--accent);
+  font: 600 10px 'DM Mono', monospace;
+}
+.objective-form .objective-calendar-value input[type='number'] {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  height: 30px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
   color: var(--text);
   font: 10px 'DM Mono', monospace;
-  text-align: center;
+  text-align: right;
+  appearance: textfield;
 }
-.objective-calendar-day:focus-within {
-  background: var(--accent-soft);
-  border-radius: 4px;
+.objective-calendar-value input[type='number']::-webkit-inner-spin-button,
+.objective-calendar-value input[type='number']::-webkit-outer-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
 }
-.objective-calendar-day input:focus {
+.objective-calendar-percent {
+  flex: 0 0 auto;
+  color: var(--muted-2);
+  font: 10px 'DM Mono', monospace;
+}
+.objective-calendar-value:focus-within {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent-soft);
 }

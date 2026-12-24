@@ -902,21 +902,24 @@ export function ObjectiveSettings({ configuration, boxes, shiftTypes, defaultBox
                       .format(new Date(`${day.date}T00:00:00Z`))
                     const dayNumber = Number(day.date.slice(-2))
                     return <label className="objective-calendar-day" key={day.date}>
-                      <span>{dayNumber}</span>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        step="0.0001"
-                        value={day.porcentaje}
-                        aria-label={`${weekday} ${dayNumber}: porcentaje de la meta diaria`}
-                        onChange={event => setSeriesDraft(current => ({
-                          ...current,
-                          days: current.days.map(item => item.day_index === day.day_index
-                            ? { ...item, porcentaje: event.target.value }
-                            : item),
-                        }))}
-                      />
+                      <div className="objective-calendar-value">
+                        <span className="objective-calendar-day-number" aria-hidden="true">{dayNumber}</span>
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.0001"
+                          value={day.porcentaje}
+                          aria-label={`${weekday} ${dayNumber}: porcentaje de la meta diaria`}
+                          onChange={event => setSeriesDraft(current => ({
+                            ...current,
+                            days: current.days.map(item => item.day_index === day.day_index
+                              ? { ...item, porcentaje: event.target.value }
+                              : item),
+                          }))}
+                        />
+                        <span className="objective-calendar-percent" aria-hidden="true">%</span>
+                      </div>
                     </label>
                   })}
                 </div>
