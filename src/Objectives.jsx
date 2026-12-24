@@ -842,31 +842,70 @@ export function ObjectiveSettings({ configuration, boxes, shiftTypes, defaultBox
           {seriesDraft.parentId && <label className="objective-checkbox"><input type="checkbox" checked={seriesDraft.childContributes} onChange={event => setSeriesDraft(current => ({ ...current, childContributes: event.target.checked }))} /><span>El hijo aporta al resultado del padre</span></label>}
         </div>
 
-        <fieldset className="objective-fieldset">
-          <legend>Alcance y porcentajes por caja/plataforma</legend>
-          <p>Marcá cajas y orígenes. Si seleccionás ambos, el porcentaje se define para cada combinación; si no seleccionás una dimensión, se considera compartida.</p>
-          <div className="objective-check-grid">
-            {boxes.map(box => <label key={box.id}><input type="checkbox" checked={selectedBoxIds.includes(String(box.id))} onChange={event => toggleBox(box.id, event.target.checked)} /><span>{box.nombre}</span></label>)}
-          </div>
-          <div className="objective-check-grid">
-            {sourcePlatforms.map(platform => {
-              const selected = seriesDraft.allocations.some(row => Number(row.plataforma_origen) === platform.id)
-              return <label key={platform.id}><input type="checkbox" checked={selected} onChange={event => togglePlatform(platform.id, event.target.checked)} /><span>{platform.name}</span></label>
-            })}
-          </div>
-          {seriesDraft.allocations.length > 0 && <div className="objective-allocation-grid">
-            {seriesDraft.allocations.map((allocation, index) => {
-              const box = boxes.find(item => String(item.id) === String(allocation.caja_id))
-              const platform = sourcePlatforms.find(item => item.id === Number(allocation.plataforma_origen))
-              return <label key={`${allocation.caja_id}-${allocation.plataforma_origen}-${index}`}>
-                <span>{box?.nombre || 'Todas las cajas'} · {platform?.name || 'Todas las plataformas'}</span>
-                <input type="number" min="0" max="100" step="0.0001" value={allocation.porcentaje} onChange={event => setSeriesDraft(current => ({ ...current, allocations: current.allocations.map((row, rowIndex) => rowIndex === index ? { ...row, porcentaje: event.target.value } : row) }))} />
-              </label>
-            })}
-          </div>}
-        </fieldset>
+        <div className="objective-config-columns">
+          <fieldset className="objective-fieldset objective-scope-fieldset">
+            <legend>Alcance y porcentajes por caja/plataforma</legend>
+            <p>Marcá cajas y orígenes. Si seleccionás ambos, el porcentaje se define para cada combinación; si no seleccionás una dimensión, se considera compartida.</p>
+            <div className="objective-check-grid">
+              {boxes.map(box => <label key={box.id}><input type="checkbox" checked={selectedBoxIds.includes(String(box.id))} onChange={event => toggleBox(box.id, event.target.checked)} /><span>{box.nombre}</span></label>)}
+            </div>
+            <div className="objective-check-grid">
+              {sourcePlatforms.map(platform => {
+                const selected = seriesDraft.allocations.some(row => Number(row.plataforma_origen) === platform.id)
+                return <label key={platform.id}><input type="checkbox" checked={selected} onChange={event => togglePlatform(platform.id, event.target.checked)} /><span>{platform.name}</span></label>
+              })}
+            </div>
+            {seriesDraft.allocations.length > 0 && <div className="objective-allocation-grid">
+              {seriesDraft.allocations.map((allocation, index) => {
+                const box = boxes.find(item => String(item.id) === String(allocation.caja_id))
+                const platform = sourcePlatforms.find(item => item.id === Number(allocation.plataforma_origen))
+                return <label key={`${allocation.caja_id}-${allocation.plataforma_origen}-${index}`}>
+                  <span>{box?.nombre || 'Todas las cajas'} · {platform?.name || 'Todas las plataformas'}</span>
+                  <input type="number" min="0" max="100" step="0.0001" value={allocation.porcentaje} onChange={event => setSeriesDraft(current => ({ ...current, allocations: current.allocations.map((row, rowIndex) => rowIndex === index ? { ...row, porcentaje: event.target.value } : row) }))} />
+                </label>
+              })}
+            </div>}
+          </fieldset>
 
-        <fieldset className="objective-fieldset">
+          <fieldset className="objective-fieldset objective-daily-fieldset">
+            <legend>Distribución diaria</legend>
+            <p>Los porcentajes se normalizan al guardar. Los ciclos futuros reutilizan el peso del mismo número de día dentro del período.</p>
+            <div className="objective-calendar">
+              {calendarMonths.map(month => <section className="objective-calendar-month" key={month.key}>
+                <h5>{month.label}</h5>
+                <div className="objective-calendar-weekdays">{['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'].map(day => <span key={day}>{day}</span>)}</div>
+                <div className="objective-calendar-grid">
+                  {Array.from({ length: month.offset }, (_, index) => <span className="objective-calendar-empty" key={`empty-${month.key}-${index}`} aria-hidden="true" />)}
+                  {month.days.map(day => {
+                    const weekday = new Intl.DateTimeFormat('es-AR', { weekday: 'long', timeZone: 'UTC' })
+                      .format(new Date(`${day.date}T00:00:00Z`))
+                    const dayNumber = Number(day.date.slice(-2))
+                    return <label className="objective-calendar-day" key={day.date}>
+                      <span>{dayNumber}</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.0001"
+                        value={day.porcentaje}
+                        aria-label={`${weekday} ${dayNumber}: porcentaje de la meta diaria`}
+                        onChange={event => setSeriesDraft(current => ({
+                          ...current,
+                          days: current.days.map(item => item.day_index === day.day_index
+                            ? { ...item, porcentaje: event.target.value }
+                            : item),
+                        }))}
+                      />
+                    </label>
+                  })}
+                </div>
+              </section>)}
+              {!seriesDraft.days.length && <small>Indicá un rango de fechas válido para distribuir la meta.</small>}
+            </div>
+          </fieldset>
+        </div>
+
+        <fieldset className="objective-fieldset objective-turn-fieldset">
           <legend>Distribución por turno de cada caja</legend>
           <div className="objective-allocation-grid">
             {activeTypesForBoxes.map(type => {
@@ -882,43 +921,6 @@ export function ObjectiveSettings({ configuration, boxes, shiftTypes, defaultBox
               </label>
             })}
             {!activeTypesForBoxes.length && <small>Seleccioná una o más cajas para configurar sus turnos.</small>}
-          </div>
-        </fieldset>
-
-        <fieldset className="objective-fieldset">
-          <legend>Distribución diaria</legend>
-          <p>Los porcentajes se normalizan al guardar. Los ciclos futuros reutilizan el peso del mismo número de día dentro del período.</p>
-          <div className="objective-calendar">
-            {calendarMonths.map(month => <section className="objective-calendar-month" key={month.key}>
-              <h5>{month.label}</h5>
-              <div className="objective-calendar-weekdays">{['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'].map(day => <span key={day}>{day}</span>)}</div>
-              <div className="objective-calendar-grid">
-                {Array.from({ length: month.offset }, (_, index) => <span className="objective-calendar-empty" key={`empty-${month.key}-${index}`} aria-hidden="true" />)}
-                {month.days.map(day => {
-                  const weekday = new Intl.DateTimeFormat('es-AR', { weekday: 'long', timeZone: 'UTC' })
-                    .format(new Date(`${day.date}T00:00:00Z`))
-                  const dayNumber = Number(day.date.slice(-2))
-                  return <label className="objective-calendar-day" key={day.date}>
-                    <span>{dayNumber}</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="0.0001"
-                      value={day.porcentaje}
-                      aria-label={`${weekday} ${dayNumber}: porcentaje de la meta diaria`}
-                      onChange={event => setSeriesDraft(current => ({
-                        ...current,
-                        days: current.days.map(item => item.day_index === day.day_index
-                          ? { ...item, porcentaje: event.target.value }
-                          : item),
-                      }))}
-                    />
-                  </label>
-                })}
-              </div>
-            </section>)}
-            {!seriesDraft.days.length && <small>Indicá un rango de fechas válido para distribuir la meta.</small>}
           </div>
         </fieldset>
         <div className="objective-form-actions">
