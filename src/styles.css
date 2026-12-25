@@ -1683,6 +1683,8 @@ input[type="time"] { color-scheme: dark; }
   border-bottom: 0;
 }
 .task-edit-form > input[aria-label="Título de tarea"],
+.task-edit-form > .task-shift-scope,
+.task-edit-form > .task-shift-scope-empty,
 .task-edit-form > .task-add-details,
 .task-edit-form > .task-add-actions { grid-column: 1 / -1; }
 .task-edit-form > .task-add-details {
@@ -1757,6 +1759,44 @@ input[type="time"] { color-scheme: dark; }
   white-space: nowrap;
 }
 .task-kind-toggle > .task-kind-label::after { content: none; }
+.task-shift-scope {
+  min-width: 0;
+  margin: 0;
+  padding: 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+.task-shift-scope legend {
+  padding: 0 3px;
+  color: var(--muted);
+  font-size: 9px;
+}
+.task-shift-scope > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+}
+.task-shift-scope label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text);
+  font-size: 9px;
+}
+.task-add-form .task-shift-scope input {
+  width: auto;
+  height: auto;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.task-shift-scope small,
+.task-shift-scope-empty {
+  display: block;
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 8px;
+}
+.task-shift-scope-empty { line-height: 1.4; }
 .task-add-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .task-add-details label { display: grid; grid-column: 1 / -1; gap: 4px; color: var(--muted); font-size: 8px; }
 .task-add-details label input { width: 100%; }

@@ -257,6 +257,7 @@ CREATE TABLE tareas (
     monto_a_transferir NUMERIC(14,2),
     activa BOOLEAN NOT NULL DEFAULT TRUE,
     fecha_hora_creacion TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    tipos_turno_ids BIGINT[],
     es_ahorro BOOLEAN NOT NULL DEFAULT FALSE,
     es_sueldo BOOLEAN NOT NULL DEFAULT FALSE,
     cuenta_ahorro_id BIGINT,
@@ -294,6 +295,8 @@ CREATE TABLE tareas_x_turno (
     cuenta_sueldo_id BIGINT,
     titular_sueldo_nombre TEXT,
     cuenta_sueldo_asignacion_manual BOOLEAN NOT NULL DEFAULT FALSE,
+    fecha_turno_origen DATE,
+    nombre_turno_origen TEXT,
 
     UNIQUE (turno_id, tarea_id),
     UNIQUE (turno_id, origen_tarea_x_turno_id),

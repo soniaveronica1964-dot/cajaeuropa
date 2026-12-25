@@ -2105,6 +2105,7 @@ function Dashboard({ data, accentColor, snapshotAccentColor, isLightTheme, secti
       {sidePanel === 'tasks' && <TasksPanel
         shiftId={data.shift.id}
         currentBoxId={data.shift.caja_id}
+        shiftTypes={data.shiftTypes || []}
         boxes={data.boxes || []}
         accounts={accounts}
         salaryAccounts={data.salaryAccounts || []}
@@ -2534,11 +2535,12 @@ function getTaskDefinitionTitle(task) {
   return task.titulo.endsWith(suffix) ? task.titulo.slice(0, -suffix.length) : task.titulo
 }
 
-function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, rows, canEdit, onSaved, setToast }) {
+function TasksPanel({ shiftId, currentBoxId, shiftTypes, boxes, accounts, salaryAccounts, rows, canEdit, onSaved, setToast }) {
   const [title, setTitle] = useState('')
   const [alias, setAlias] = useState('')
   const [holder, setHolder] = useState('')
   const [transferAmount, setTransferAmount] = useState('')
+  const [createShiftTypeIds, setCreateShiftTypeIds] = useState(null)
   const [isSavings, setIsSavings] = useState(false)
   const [isSalary, setIsSalary] = useState(false)
   const [directCharge, setDirectCharge] = useState(false)
@@ -2549,7 +2551,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
   const [savingTaskId, setSavingTaskId] = useState(null)
   const [expandedTasks, setExpandedTasks] = useState({})
   const [editingTaskId, setEditingTaskId] = useState(null)
-  const [editDraft, setEditDraft] = useState({ title: '', alias: '', holder: '', transferAmount: '', isSavings: false, isSalary: false, directCharge: false, savingsHolderId: '', savingsWalletId: '', salaryAccountId: '' })
+  const [editDraft, setEditDraft] = useState({ title: '', alias: '', holder: '', transferAmount: '', isSavings: false, isSalary: false, directCharge: false, savingsHolderId: '', savingsWalletId: '', salaryAccountId: '', shiftTypeIds: null })
   const [openNotes, setOpenNotes] = useState({})
   const [amountDrafts, setAmountDrafts] = useState({})
   const [noteDrafts, setNoteDrafts] = useState({})
@@ -2563,6 +2565,8 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
     }))
     .sort((a, b) => a.holderName.localeCompare(b.holderName, 'es', { numeric: true, sensitivity: 'base' }))
   const hasSavingsDestination = boxes.some(box => String(box.id) !== String(currentBoxId))
+  const taskShiftTypes = shiftTypes.filter(type => String(type.caja_id) === String(currentBoxId))
+  const allTaskShiftTypeIds = taskShiftTypes.map(type => String(type.id))
   const savingsWalletsFor = selectedHolderId => savingsAccounts.filter(account => savingsAccountHolderId(account) === String(selectedHolderId))
   const findSavingsAccount = (selectedHolderId, selectedWalletId) => savingsWalletsFor(selectedHolderId)
     .find(account => savingsAccountWalletId(account) === String(selectedWalletId))
@@ -2573,6 +2577,32 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
       ? `${account.cuentas?.titulares?.nombre || 'Sin titular'} · ${account.cuentas?.billeteras?.nombre || 'Sin billetera'}`
       : 'Cuenta no disponible'
   }
+  const renderShiftTypeScope = (selectedIds, onChange, disabled) => taskShiftTypes.length
+    ? <fieldset className="task-shift-scope" disabled={disabled}>
+      <legend>Crear en estos turnos</legend>
+      <div>{taskShiftTypes.map(type => {
+        const typeId = String(type.id)
+        const selected = selectedIds == null || selectedIds.includes(typeId)
+        const selectedCount = selectedIds == null ? allTaskShiftTypeIds.length : selectedIds.length
+        return <label key={type.id}>
+          <input
+            type="checkbox"
+            checked={selected}
+            disabled={selected && selectedCount <= 1}
+            onChange={event => {
+              const currentIds = selectedIds == null ? allTaskShiftTypeIds : selectedIds
+              const nextIds = event.target.checked
+                ? [...new Set([...currentIds, typeId])]
+                : currentIds.filter(id => id !== typeId)
+              onChange(nextIds.length === allTaskShiftTypeIds.length ? null : nextIds)
+            }}
+          />
+          <span>{type.nombre}</span>
+        </label>
+      })}</div>
+      <small>Si queda pendiente, se heredará también a los demás turnos.</small>
+    </fieldset>
+    : <p className="task-shift-scope-empty">No hay turnos configurados; la tarea se aplicará a todos.</p>
   const previousShiftTasks = rows.filter(task => task.origen_tarea_x_turno_id != null)
   const currentTasks = rows.filter(task => task.origen_tarea_x_turno_id == null)
   const taskAmount = task => Number(task.monto ?? task.monto_a_transferir)
@@ -2644,7 +2674,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
     }
     setCreating(true)
     try {
-      await createShiftTask(shiftId, {
+      const currentShiftTask = await createShiftTask(shiftId, {
         title,
         alias,
         holder,
@@ -2653,18 +2683,20 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
         isSalary,
         directCharge,
         savingsAccountId: selectedSavingsAccount?.cuentas?.id,
+        shiftTypeIds: createShiftTypeIds,
       })
       setTitle('')
       setAlias('')
       setHolder('')
       setTransferAmount('')
+      setCreateShiftTypeIds(null)
       setIsSavings(false)
       setIsSalary(false)
       setDirectCharge(false)
       setSavingsHolderId('')
       setSavingsWalletId('')
       setCreateFormOpen(false)
-      setToast('Tarea creada')
+      setToast(currentShiftTask ? 'Tarea creada' : 'Tarea creada para los turnos seleccionados')
       await onSaved()
     } catch (error) {
       setToast(error.message || 'No se pudo crear la tarea')
@@ -2752,6 +2784,9 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
       savingsHolderId: savingsAccount ? savingsAccountHolderId(savingsAccount) : '',
       savingsWalletId: savingsAccount ? savingsAccountWalletId(savingsAccount) : '',
       salaryAccountId: task.cuenta_sueldo_asignacion_manual ? String(task.cuenta_sueldo_id || '') : '',
+      shiftTypeIds: Array.isArray(task.tareas?.tipos_turno_ids)
+        ? task.tareas.tipos_turno_ids.map(String).filter(id => allTaskShiftTypeIds.includes(id))
+        : null,
     })
   }
 
@@ -2773,6 +2808,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
         ...editDraft,
         savingsAccountId: selectedSavingsAccount?.cuentas?.id,
         salaryAccountId: editDraft.salaryAccountId || null,
+        shiftTypeIds: editDraft.shiftTypeIds,
       })
       setEditingTaskId(null)
       setToast('Tarea actualizada')
@@ -2786,7 +2822,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
 
   const cancelEditingTask = () => {
     setEditingTaskId(null)
-    setEditDraft({ title: '', alias: '', holder: '', transferAmount: '', isSavings: false, isSalary: false, directCharge: false, savingsHolderId: '', savingsWalletId: '', salaryAccountId: '' })
+    setEditDraft({ title: '', alias: '', holder: '', transferAmount: '', isSavings: false, isSalary: false, directCharge: false, savingsHolderId: '', savingsWalletId: '', salaryAccountId: '', shiftTypeIds: null })
   }
 
   const cancelCreateTask = () => {
@@ -2794,6 +2830,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
     setAlias('')
     setHolder('')
     setTransferAmount('')
+    setCreateShiftTypeIds(null)
     setIsSavings(false)
     setIsSalary(false)
     setDirectCharge(false)
@@ -2856,6 +2893,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
           <span aria-hidden="true" />
         </label>}
       </div>
+      {renderShiftTypeScope(createShiftTypeIds, setCreateShiftTypeIds, creating)}
       <div className="task-add-details">
         <input aria-label="Alias de la tarea" placeholder="Alias (opcional)" value={alias} onChange={event => setAlias(event.target.value)} disabled={creating} />
         {isSavings
@@ -2944,6 +2982,7 @@ function TasksPanel({ shiftId, currentBoxId, boxes, accounts, salaryAccounts, ro
                   <span aria-hidden="true" />
                 </label>}
               </div>
+              {renderShiftTypeScope(editDraft.shiftTypeIds, shiftTypeIds => setEditDraft(current => ({ ...current, shiftTypeIds })), savingTaskId === task.id)}
               <div className="task-add-details">
                 <input aria-label="Alias de tarea" placeholder="Alias (opcional)" value={editDraft.alias} onChange={event => setEditDraft(current => ({ ...current, alias: event.target.value }))} disabled={savingTaskId === task.id} />
                 {editDraft.isSavings
